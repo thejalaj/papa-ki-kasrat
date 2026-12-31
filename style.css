@@ -97,6 +97,7 @@ button, a.card { font: inherit; color: inherit; cursor: pointer; -webkit-tap-hig
 .talk.coach { background: var(--teal); color: #fff; }
 .talk:active { background: var(--teal-dark); color: #fff; }
 .talk svg { flex: none; width: 30px; height: 30px; fill: currentColor; }
+.opinion { margin-top: 18px; padding: 8px 14px; text-decoration: none; }
 .talk[hidden] { display: none; }
 .novoice { margin: 10px 2px 0; color: #a3260f; }
 ol { list-style: none; counter-reset: s; margin: 16px 0 0; padding: 0; display: grid; gap: 6px; }

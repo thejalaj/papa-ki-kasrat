@@ -81,6 +81,7 @@ const ICON = {
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>',
   speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16 8a5 5 0 0 1 0 8M18.500 5a9 9 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  write: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 16.5V20h3.5L18 9.500 14.500 6zM19.500 8l1.200-1.200a1 1 0 0 0 0-1.400l-2.100-2.100a1 1 0 0 0-1.400 0L16 4.500z"/></svg>',
   mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg>' };
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
@@ -133,11 +134,14 @@ function wakePictures() {
   raf = requestAnimationFrame(step);
 }
 
+/* one-question Google Form, no sign-in or email needed; hl=hi shows its buttons in Hindi */
+const FEEDBACK = 'https://docs.google.com/forms/d/e/1FAIpQLScd-XOeOHX0gvMYl4X9FUwLJyWIGCUqkxHDSVWNVLAC4YD48A/viewform?hl=hi';
 function choose() {
   app.innerHTML = `${backTo(null)}<h1>आज योग करना है या जिम?</h1><div class="doors">
     <a class="door" href="#yoga">${pic('yoga/gahri')}<div><b>योग</b><span>आसन और साँस</span></div></a>
     <a class="door" href="#gym">${pic('ex/curl')}<div><b>जिम</b><span>मशीन, डम्बल और घर की कसरत</span></div></a></div>
-    <p class="safe">दिल, ब्लड प्रेशर या जोड़ों की कोई तकलीफ़ हो, तो शुरू करने से पहले डॉक्टर से पूछ लें।</p>`;
+    <p class="safe">दिल, ब्लड प्रेशर या जोड़ों की कोई तकलीफ़ हो, तो शुरू करने से पहले डॉक्टर से पूछ लें।</p>
+    <a class="talk opinion" href="${FEEDBACK}" target="_blank" rel="noopener">${ICON.write}<span>अपनी राय लिखें</span></a>`;
 }
 function gym() {
   app.innerHTML = `${backTo('#')}<h1>आज किस हिस्से की कसरत करनी है?</h1><div class="parts">${PARTS.map(([id, n]) => `<a class="part" href="#${id}">${body(id)}<b>${n}</b></a>`).join('')}</div>`;
