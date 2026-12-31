@@ -82,6 +82,7 @@ const pop = el => { if (el.animate && !calm.matches) el.animate([{ transform: 's
 /* ---------- screens ---------- */
 const app = document.getElementById('app');
 const ICON = {
+  help: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 9a4 4 0 1 1 6 3.500c-1.300.8-2 1.500-2 3" fill="none" stroke="currentColor" stroke-width="2.600" stroke-linecap="round"/><circle cx="12" cy="19.500" r="1.700"/></svg>',
   pause: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4h4v16H6zM14 4h4v16h-4z"/></svg>',
   play: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 4l13 8-13 8z"/></svg>',
   speaker: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16 8a5 5 0 0 1 0 8M18.500 5a9 9 0 0 1 0 14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
@@ -215,6 +216,7 @@ function choose() {
     <a class="door" href="#yoga">${pic('yoga/gahri')}<div><b>${tr('योग', 'Yoga')}</b><span>${tr('आसन और साँस', 'Poses and breathing')}</span></div></a>
     <a class="door" href="#gym">${pic('ex/curl')}<div><b>${tr('जिम', 'Gym')}</b><span>${tr('मशीन, डम्बल और घर की कसरत', 'Machines, dumbbells and home exercises')}</span></div></a></div>
     <p class="safe">${tr('दिल, ब्लड प्रेशर या जोड़ों की कोई तकलीफ़ हो, तो शुरू करने से पहले डॉक्टर से पूछ लें।', 'If you have any heart, blood pressure or joint problem, ask your doctor before you start.')}</p>
+    <a class="talk opinion" href="#help">${ICON.help}<span>${tr('ऐप कैसे चलाएँ, देखें', 'How to use the app')}</span></a>
     <a class="talk opinion" href="${FEEDBACK + lang}" target="_blank" rel="noopener">${ICON.write}<span>${tr('अपनी राय लिखें', 'Give your feedback')}</span></a>
     <a class="rename" href="#name">${who ? tr('नाम बदलें', 'Change name') : tr('अपना नाम लिखें', 'Add your name')}</a>`;
 }
@@ -281,6 +283,7 @@ const doneOn = (d, kind) => { const l = did[d]?.[kind]; return Array.isArray(l) 
 const isDone = (kind, id) => doneOn(day(), kind).includes(id);
 const KINDS = ['warm', 'ex', 'yoga', 'cool'], anyOn = d => KINDS.some(k => doneOn(d, k).length);
 function mark(kind, id) {
+  if (touring) return;
   const d = day(), now = doneOn(d, kind); if (now.includes(id)) return;
   did[d] = { ...Object.fromEntries(KINDS.map(k => [k, doneOn(d, k)])), [kind]: [...now, id] };
   Object.keys(did).sort().slice(0, -60).forEach(k => delete did[k]); store.set('done', JSON.stringify(did));
@@ -302,13 +305,15 @@ function celebrate() {
 }
 const proud = () => tr('आज का काम पूरा हुआ। अपने ऊपर गर्व कीजिए।', 'You finished today\'s workout. Be proud of yourself.');
 
-/* ---------- weight and sets log: { exercise: [{ d: 'YYYY-MM-DD', w: kilos, s: sets }, ...] }, newest last, only on this phone ---------- */
+/* ---------- weight and sets log, only on this phone ----------
+   { exercise: [{ d: 'YYYY-MM-DD', s: sets, w: kilos, ws: [kilos of each set] }, ...] }, newest last. ws is there only when the sets differ; w is then the heaviest */
 let book = {}, bookSafe = true;
 try { const b = JSON.parse(store.get('log')); if (b && typeof b === 'object' && !Array.isArray(b)) book = b; } catch {}
 const entries = id => Array.isArray(book[id]) ? book[id].filter(e => e && /^\d{4}-\d\d-\d\d$/.test(e.d) && e.s > 0 && e.w >= 0) : [];
 const day = (ago = 0) => { const t = new Date(); t.setDate(t.getDate() - ago); return [t.getFullYear(), t.getMonth() + 1, t.getDate()].map(n => String(n).padStart(2, '0')).join('-'); };
 const dayName = d => d === day() ? tr('आज', 'Today') : d === day(1) ? tr('कल', 'Yesterday') : new Date(d + 'T12:00').toLocaleDateString(tr('hi-IN', 'en-IN'), { day: 'numeric', month: 'long', ...(d.slice(0, 4) === day().slice(0, 4) ? {} : { year: 'numeric' }) });
-const amount = (id, e) => [e.w ? `${e.w} ${tr('किलो', 'kg')}` : EX[id].load === 'plate' ? tr('बिना प्लेट', 'no plates') : '', `${e.s} ${tr('सेट', e.s === 1 ? 'set' : 'sets')}`].filter(Boolean).join(', ');
+const weights = e => Array.isArray(e.ws) && e.ws.length && e.ws.every(w => typeof w === 'number' && w >= 0) ? e.ws.slice(0, 20) : Array(Math.min(20, Math.ceil(e.s))).fill(+e.w);
+const amount = (id, e) => { const ws = weights(e), kg = tr('किलो', 'kg'); return [new Set(ws).size > 1 ? `${ws.join(', ')} ${kg}` : ws[0] ? `${ws[0]} ${kg}` : EX[id].load === 'plate' ? tr('बिना प्लेट', 'no plates') : '', `${e.s} ${tr('सेट', e.s === 1 ? 'set' : 'sets')}`].filter(Boolean).join(', '); };
 const lastNote = id => { const e = entries(id).at(-1); return e ? `<small class="was">${dayName(e.d)}: ${amount(id, e)}</small>` : ''; };
 function keep(id, list) { if (list.length) book[id] = list.slice(-60); else delete book[id]; bookSafe = store.set('log', JSON.stringify(book)); }
 const WEIGH = { pin: ['मशीन का वज़न', 'Machine weight', 2.5], light: ['एक डम्बल का वज़न', 'Weight of one dumbbell', .5], gym: ['एक डम्बल का वज़न', 'Weight of one dumbbell', .5], bar: ['रॉड और प्लेट का वज़न', 'Bar and plates together', 2.5], plate: ['लगाई हुई प्लेट', 'Plates added', 2.5] };
@@ -316,15 +321,24 @@ const setsDone = {};                         // sets finished with the voice sin
 const draft = {};                            // numbers changed but not saved yet, so moving around never loses them
 /* a number as typed: comma for a point, or Hindi digits, are fine too */
 const readNumber = text => parseFloat(text.replace(/[०-९]/g, c => c.charCodeAt(0) - 0x966).replace(',', '.'));
+const dial = (key, label) => `<div class="dial" data-key="${key}"><label for="log-${key}">${label}</label><button data-step="-1" aria-label="${label}: ${tr('कम करें', 'less')}">−</button><input id="log-${key}" type="text" inputmode="decimal" maxlength="5" autocomplete="off"><button data-step="1" aria-label="${label}: ${tr('बढ़ाएँ', 'more')}">+</button></div>`;
 const logCard = id => {
-  const w = WEIGH[EX[id].load], line = (key, label, unit) => `<div class="dial" data-key="${key}"><label for="log-${key}">${label}${unit ? `<small>${unit}</small>` : ''}</label><button data-step="-1" aria-label="${label}: ${tr('कम करें', 'less')}">−</button><input id="log-${key}" type="text" inputmode="decimal" maxlength="5" autocomplete="off"><button data-step="1" aria-label="${label}: ${tr('बढ़ाएँ', 'more')}">+</button></div>`;
-  return `<section class="log"><h2>${tr('आज कितना किया?', 'How much did you do today?')}</h2><p class="last" role="status"></p>${w ? line('w', tr(w[0], w[1]), tr('किलो', 'kg')) : ''}${line('s', tr('सेट', 'Sets'))}<button class="go save"></button><button class="undo" hidden>${tr('आज का रिकॉर्ड हटाएँ', 'Remove today\'s record')}</button><details class="past" hidden><summary>${tr('पिछला रिकॉर्ड', 'Past record')}</summary><ul></ul></details></section>`;
+  const w = WEIGH[EX[id].load];
+  return `<section class="log"><h2>${tr('आज कितना किया?', 'How much did you do today?')}</h2><p class="last" role="status"></p>${dial('s', tr('कितने सेट', 'How many sets'))}${w ? `<p class="unit">${tr(w[0], w[1])} (${tr('किलो', 'kg')})</p><div class="per"></div>` : ''}<button class="go save"></button><button class="undo" hidden>${tr('आज का रिकॉर्ड हटाएँ', 'Remove today\'s record')}</button><details class="past" hidden><summary>${tr('पिछला रिकॉर्ड', 'Past record')}</summary><ul></ul></details></section>`;
 };
+const spread = ws => Array.from({ length: 20 }, (_, i) => ws[i] ?? ws.at(-1) ?? 0);
+/* now: { s: sets, w: [weight of every set], hit: [which weights he set himself] } */
 function runLog(id) {
-  const box = app.querySelector('.log'), $ = q => box.querySelector(q), step = { w: (WEIGH[EX[id].load] || [])[2], s: 1 }, most = { w: 500, s: 20 }, least = { w: 0, s: 1 };
-  const all = entries(id), today = () => entries(id).find(e => e.d === day()), base = () => { const e = entries(id).at(-1); return { w: e ? e.w : 0, s: Math.max(today()?.s || 0, setsDone[id] || 0) || EX[id].plan.sets }; };
-  const now = draft[id] ? { ...draft[id] } : base(), save = $('.save');
-  const fill = () => box.querySelectorAll('.dial').forEach(l => { const k = l.dataset.key; l.querySelector('input').value = now[k]; l.querySelector('[data-step="-1"]').disabled = now[k] <= least[k]; });
+  const box = app.querySelector('.log'), $ = q => box.querySelector(q), one = (WEIGH[EX[id].load] || [])[2], nth = k => k.slice(1) - 1;
+  const today = () => entries(id).find(e => e.d === day()), copy = n => ({ ...n, w: [...n.w], hit: [...n.hit] });
+  const base = () => { const e = entries(id).at(-1), ws = e ? weights(e) : [0]; return { w: spread(ws), hit: new Set(ws).size > 1 ? ws.map(() => true) : [], s: Math.max(today()?.s || 0, setsDone[id] || 0) || EX[id].plan.sets }; };
+  const now = draft[id] ? copy(draft[id]) : base(), save = $('.save'), least = k => k === 's' ? 1 : 0, value = k => k === 's' ? now.s : now.w[nth(k)];
+  const fill = () => {
+    const per = $('.per');
+    while (per && per.children.length > now.s) per.lastChild.remove();
+    while (per && per.children.length < now.s) { const n = per.children.length + 1; per.insertAdjacentHTML('beforeend', dial('w' + n, `${tr('सेट', 'Set')} ${n}`)); bind(per.lastChild); }
+    box.querySelectorAll('.dial').forEach(l => { const k = l.dataset.key; l.querySelector('input').value = value(k); l.querySelector('[data-step="-1"]').disabled = value(k) <= least(k); });
+  };
   const face = done => { save.classList.toggle('ok', !!done); save.innerHTML = done ? `${TICK}${tr('लिख लिया', 'Saved')}` : today() ? tr('बदलाव लिख लें', 'Save the change') : tr('लिख लें', 'Save'); };
   const tell = () => {
     const list = entries(id), e = list.at(-1);
@@ -332,24 +346,30 @@ function runLog(id) {
     $('.undo').hidden = !today(); $('.past').hidden = list.length < 2;
     $('.past ul').innerHTML = list.slice(-8).reverse().map(x => `<li><span>${dayName(x.d)}</span><b>${amount(id, x)}</b></li>`).join('');
   };
-  const set = (k, v) => { now[k] = Math.min(most[k], Math.max(least[k], Math.round(v * 100) / 100)); if (k === 's') { now.s = Math.round(now.s); now.typed = true; } draft[id] = { ...now }; fill(); face(); };
-  box.querySelectorAll('.dial').forEach(l => {
+  /* a new weight also goes to the sets after it, up to the first one he has set himself, so the same weight is entered only once */
+  const set = (k, v) => {
+    const x = Math.min(k === 's' ? 20 : 500, Math.max(least(k), Math.round(v * 100) / 100));
+    if (k === 's') now.s = Math.round(x); else { let i = nth(k); now.w[i] = x; now.hit[i] = true; while (++i < 20 && !now.hit[i]) now.w[i] = x; }
+    draft[id] = copy(now); fill(); face();
+  };
+  function bind(l) {
     const k = l.dataset.key, input = l.querySelector('input');
-    input.onfocus = () => input.select(); input.onchange = () => { const v = readNumber(input.value); set(k, isNaN(v) ? now[k] : v); }; input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
+    input.onfocus = () => input.select(); input.onchange = () => { const v = readNumber(input.value); set(k, isNaN(v) ? value(k) : v); }; input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
     /* one tap is one step; keep pressing to run through the numbers */
     l.querySelectorAll('button').forEach(b => {
-      let timer = 0, held = false; const act = () => { set(k, now[k] + b.dataset.step * step[k]); pop(input); }, stop = () => clearTimeout(timer), again = ms => timer = setTimeout(() => { held = true; if (!b.isConnected || b.disabled) return; act(); again(110); }, ms);
+      let timer = 0, held = false; const act = () => { set(k, value(k) + b.dataset.step * (k === 's' ? 1 : one)); pop(input); }, stop = () => clearTimeout(timer), again = ms => timer = setTimeout(() => { held = true; if (!b.isConnected || b.disabled) return; act(); again(110); }, ms);
       b.onpointerdown = () => { held = false; stop(); again(450); }; b.onpointerup = b.onpointerleave = b.onpointercancel = stop; b.oncontextmenu = e => e.preventDefault();
       b.onclick = () => { stop(); if (!held) act(); held = false; };
     });
-  });
+  }
+  bind($('[data-key=s]'));
   save.onclick = () => {
     if (document.activeElement?.matches?.('.dial input')) document.activeElement.blur();
-    keep(id, [...entries(id).filter(e => e.d !== day()), { d: day(), w: now.w, s: now.s }]); setsDone[id] = now.s; delete draft[id]; delete now.typed; tell(); fill(); face(bookSafe); if (navigator.vibrate) navigator.vibrate(40);
+    keep(id, [...entries(id).filter(e => e.d !== day()), { d: day(), s: now.s, ...(one ? now.w.slice(0, now.s) : [0]).reduce((e, w, i, ws) => ({ w: Math.max(e.w, w), ...(new Set(ws).size > 1 && { ws }) }), { w: 0 }) }]); setsDone[id] = now.s; delete draft[id]; tell(); fill(); face(bookSafe); if (navigator.vibrate) navigator.vibrate(40);
   };
   $('.undo').onclick = () => { keep(id, entries(id).filter(e => e.d !== day())); delete draft[id]; delete setsDone[id]; Object.assign(now, base()); tell(); fill(); face(); };
   /* a set was just finished with the voice */
-  countSet = () => { const n = setsDone[id] = Math.min(20, (setsDone[id] ?? today()?.s ?? 0) + 1); now.s = now.typed ? Math.max(now.s, n) : n; if (draft[id]) draft[id] = { ...now }; fill(); face(); };
+  countSet = () => { const n = setsDone[id] = Math.min(20, (setsDone[id] ?? today()?.s ?? 0) + 1); now.s = draft[id] ? Math.max(now.s, n) : n; if (draft[id]) draft[id] = copy(now); fill(); face(); };
   tell(); fill(); face(!!today() && !draft[id] && today().s === now.s);
 }
 let countSet = null;
@@ -691,14 +711,22 @@ document.addEventListener('visibilitychange', () => {
 const toDone = text => async () => { win(); await say(text); app.querySelector('.next').click(); };
 let way = 'fade';                            // how the next screen comes in: 'on' deeper, 'off' back, 'fade' in place
 let homing = false;                          // on the way to the first screen, also when the app was opened from a link to another one
-function route() {
+let touring = null;                          // the how-to guide while it is open; it puts the real screens behind its explanations
+async function openGuide() {
+  if (!window.guide && !await new Promise(r => document.head.append(Object.assign(document.createElement('script'), { src: 'guide.js', onload: () => r(true), onerror: () => r(false) })))) return;
+  if (location.hash === '#help' && !touring) guide.start();
+}
+/* at: a screen the guide wants to show; otherwise the address decides */
+function route(at) {
+  if (at === undefined && touring) touring.stop();
   if (homing) { homing = false; if (location.hash.length > 1) history.replaceState({ depth: 0 }, '', '#'); }
   app.dataset.way = way; way = 'off';        // the phone's own back button comes here without a click
   cancelAnimationFrame(raf); restStop(); hush(); stage = null; if (watcher) watcher.disconnect();
-  const [a, b = '', c] = location.hash.slice(1).split('/'), part = PARTS.some(p => p[0] === a), has = (o, k) => Object.hasOwn(o, k), nth = m => Math.min(Math.max(1, Math.floor(+c) || 1), m.length);
+  const [a, b = '', c] = (at ?? location.hash.slice(1)).split('/'), part = PARTS.some(p => p[0] === a), has = (o, k) => Object.hasOwn(o, k), nth = m => Math.min(Math.max(1, Math.floor(+c) || 1), m.length);
   if (who === null) welcome();
   else if (a === 'name') askName();
   else if (a === 'done' && anyOn(day())) celebrate();
+  else if (a === 'help') { choose(); openGuide(); }
   else if (a === 'yoga' && has(YOGA, b) && c) { const items = YOGA[b].moves.map(id => ({ id, move: ASANA[id] })); flow({ base: `yoga/${b}`, title: yogaTitle(b), items, back: `#yoga/${b}`, end: tr('योग पूरा हुआ', 'Yoga done'), kind: '', finish: toDone(tr('योग पूरा हुआ।', 'Yoga done.')) }, nth(items)); }
   else if (a === 'yoga') has(YOGA, b) ? session(b) : yoga();
   else if (part && has(FLOW, b)) { const items = flowItems(b, a).map(x => ({ ...x, move: flowMove(b, x.key) })), warm = b === 'warm'; flow({ base: `${a}/${b}`, title: flowName(b), items, back: `#${a}`, end: warm ? tr('अब कसरत चुनें', 'Now choose an exercise') : tr('आज का पूरा हुआ', 'Done for today'), kind: warm ? 'done' : '', finish: warm ? tr('वार्म-अप पूरा हुआ। अब कसरत चुनें।', 'Warm-up done. Now choose an exercise.') : toDone(tr('स्ट्रेचिंग पूरी हुई।', 'Stretching done.')) }, nth(items)); }
@@ -724,8 +752,8 @@ addEventListener('click', e => {
   history[same ? 'replaceState' : 'pushState']({ depth: same ? depth : depth + 1 }, '', a.getAttribute('href'));
   scrollTo(0, 0); route();
 });
-addEventListener('popstate', route);
+addEventListener('popstate', () => route());
 addEventListener('touchstart', () => {}, { passive: true });        // iPhones show the pressed look only when something listens
-setLang(store.get('lang') === 'en' ? 'en' : 'hi').then(route);
+setLang(store.get('lang') === 'en' ? 'en' : 'hi').then(() => route());
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

@@ -7,6 +7,7 @@ Plain HTML, CSS and JavaScript with no build step. Works offline after the first
 - `routines.js`: warm-ups and stretches for each body part.
 - `yoga.js`: asanas and yoga sessions.
 - `english.js`: the English words for every move, loaded only in English. Button and voice text is in `app.js` as `tr('Hindi', 'English')`.
+- `guide.js`: "How to use the app", shown over the real screens. Loaded only when opened; `#help` opens it directly.
 - `figure.js`: draws the person, the gym machines and the direction arrows.
 - `app.js`: screens, language, name and the weight and sets log (all kept only on the phone), choosing the most natural voice the phone has, read-aloud, rest timer and navigation.
 - `sw.js`: offline copy. Change `VERSION` on every update so phones pick it up.
