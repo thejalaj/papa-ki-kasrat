@@ -1,6 +1,6 @@
 /* ---------- figure: a side-view person built from joints ---------- */
 const L = { torso: 84, ua: 42, fa: 40, th: 62, sh: 62 };
-const C = { skin: '#c48a5e', skinFar: '#a06d47', tee: '#1f8075', teeFar: '#155e56', pant: '#36454f', pantFar: '#263239', shoe: '#fff', shoeFar: '#cbd6d4', hair: '#8b9498', prop: '#8d6b4a', propDark: '#6f5238', iron: '#1d2a2d', frame: '#7d8f95', pad: '#a8432f', hot: '#f0492e' };
+const C = { skin: '#c48a5e', skinFar: '#a06d47', tee: '#1f8075', teeFar: '#155e56', pant: '#4b6170', pantFar: '#2c3942', shoe: '#fff', shoeFar: '#cbd6d4', hair: '#8b9498', prop: '#8d6b4a', propDark: '#6f5238', iron: '#1d2a2d', frame: '#7d8f95', pad: '#a8432f', hot: '#f0492e', arrow: '#1f56c9' };
 const rad = d => d * Math.PI / 180;
 const lerp = (a, b, t) => a + (b - a) * t;
 const go = (p, deg, len) => [p[0] + Math.sin(rad(deg)) * len, p[1] + Math.cos(rad(deg)) * len]; // 0 = down, 90 = forward
@@ -49,10 +49,36 @@ function head(p, deg) {
     <circle cx="-3" cy="2" r="3.6" fill="${C.skinFar}"/><circle cx="9.5" cy="-2" r="1.9" fill="${C.iron}"/>
     <path d="M8 8.5Q14 5.5 18.5 8.5" stroke="${C.hair}" stroke-width="3.6" stroke-linecap="round" fill="none"/></g>`;
 }
+/* where the parts that can move are, used to draw the direction arrow */
+function points(p) {
+  const sh = rise(p.hip, p.torso, L.torso), far = (p.armFar || p.arm)(sh), nl = p.leg(p.hip), fl = (p.legFar || p.leg)(p.hip);
+  return { hand: p.arm(sh)[1], handFar: far[1], foot: nl[1], footFar: fl[1], head: rise(sh, p.head ?? p.torso, 34), hip: p.hip };
+}
+const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
+/* blue arrow(s) along the path of whatever moves most; ex.track names the part when that guess would mislead */
+function arrows(ex, turn, p) {
+  const key = turn + '/' + p; ex.paths ??= {};
+  if (ex.paths[key] !== undefined) return ex.paths[key];
+  const steps = Array.from({ length: 13 }, (_, i) => points(ex.pose(p ? 1 - i / 12 : i / 12, turn, p)));
+  const all = Object.keys(steps[0]).map(k => { const pts = steps.map(s => s[k]); return { k, pts, len: pts.slice(1).reduce((n, q, i) => n + dist(q, pts[i]), 0) }; }).sort((a, b) => b.len - a.len);
+  let pick = ex.track ? all.filter(a => a.k === ex.track) : all.filter(a => a.len > .68 * all[0].len);
+  pick = pick.filter((a, i) => !pick.slice(0, i).some(b => dist(a.pts[6], b.pts[6]) < 45)).slice(0, 2);
+  return ex.paths[key] = pick.map(({ pts }) => {
+    let a = pts[0], z = pts[12], b = pts[10];
+    if (dist(a, z) < 30) {                       // tiny move: a short arrow just beside the body part
+      const n = dist(a, z) || 1, u = [(z[0] - a[0]) / n, (z[1] - a[1]) / n], o = [a[0] - 34, a[1] - (u[1] < 0 ? 4 : 30)];
+      pts = [o, [o[0] + u[0] * 14, o[1] + u[1] * 14], [o[0] + u[0] * 24, o[1] + u[1] * 24]]; z = pts[2]; b = o;
+    }
+    const n = dist(b, z) || 1, u = [(z[0] - b[0]) / n, (z[1] - b[1]) / n], tip = [z[0] + u[0] * 36, z[1] + u[1] * 36], neck = [z[0] + u[0] * 18, z[1] + u[1] * 18];
+    const line = `M${pts.map(q => f(q[0]) + ' ' + f(q[1])).join('L')}L${f(neck[0])} ${f(neck[1])}`, side = k => `${f(neck[0] - u[1] * k)} ${f(neck[1] + u[0] * k)}`;
+    return `<path d="${line}" fill="none" stroke="#fff" stroke-width="11" stroke-linecap="round" stroke-linejoin="round"/><path d="${line}" fill="none" stroke="${C.arrow}" stroke-width="6" stroke-linecap="round" stroke-linejoin="round"/>
+      <path d="M${f(tip[0])} ${f(tip[1])}L${side(13)}L${side(-13)}Z" fill="${C.arrow}" stroke="#fff" stroke-width="2.500" stroke-linejoin="round"/>`;
+  }).join('');
+}
 function person(p, muscle, effort) {
   const hip = p.hip, sh = rise(hip, p.torso, L.torso), hd = rise(sh, p.head ?? p.torso, 34);
   const near = p.arm(sh), far = (p.armFar || p.arm)(sh), nl = p.leg(hip), fl = (p.legFar || p.leg)(hip);
-  const out = [], glow = [[244, 178, 140], [240, 73, 46]], tint = `rgb(${glow[0].map((v, i) => Math.round(lerp(v, glow[1][i], effort)))})`, hot = (a, b, w) => seg(a, b, w, tint);
+  const hl = p.hotFar ? fl : nl, out = [], glow = [[244, 178, 140], [240, 73, 46]], tint = `rgb(${glow[0].map((v, i) => Math.round(lerp(v, glow[1][i], effort)))})`, hot = (a, b, w) => seg(a, b, w, tint);
   const part = (a, b, from, to, off, w) => { const [x, y] = shift(a, b, off); return hot(mix(x, y, from), mix(x, y, to), w); };
   if (p.lever) out.push(seg(near[1], p.lever, 7, C.frame));
   if (p.cable) out.push(seg(near[1], p.cable, 2.5, C.iron));
@@ -63,10 +89,10 @@ function person(p, muscle, effort) {
   if (muscle === 'chest') out.push(part(hip, sh, .68, .84, 10, 13));
   if (muscle === 'abs') out.push(part(hip, sh, .22, .5, 10, 12));
   if (muscle === 'thigh') out.push(part(hip, nl[0], .3, .75, -4, 11));
-  if (muscle === 'ham') out.push(part(hip, nl[0], .3, .8, 5, 11));
+  if (muscle === 'ham') out.push(part(hip, hl[0], .3, .8, 5, 11));
   if (muscle === 'hip') out.push(part(hip, sh, -.04, .16, -9, 13));
-  if (muscle === 'calf') out.push(part(nl[0], nl[1], .2, .55, 4, 9));
-  out.push(arm(near, sh, false, p.weight));
+  if (muscle === 'calf') out.push(part(hl[0], hl[1], .2, .55, 4, 9));
+  out.push(seg(mix(sh, near[0], .12), mix(sh, near[0], .55), 22, '#155e56'), seg(mix(sh, near[0], .55), near[0], 18, '#155e56'), seg(near[0], near[1], 16, '#155e56'), arm(near, sh, false, p.weight));
   if (muscle === 'back') out.push(part(hip, sh, .4, .85, -13, 9));
   if (muscle === 'shoulder') out.push(hot(mix(sh, near[0], .02), mix(sh, near[0], .28), 15));
   if (muscle === 'biceps') out.push(part(sh, near[0], .35, .8, -3, 9));
@@ -79,8 +105,8 @@ const chair = (x, seat, backLeft = true) => {
   const bx = backLeft ? x : x + 66;
   return seg([bx, seat], [bx, seat - 84], 8, C.prop) + seg([x + 4, seat], [x + 4, 288], 7, C.propDark) + seg([x + 62, seat], [x + 62, 288], 7, C.propDark) + seg([x, seat], [x + 66, seat], 10, C.prop);
 };
-const wall = x => `<rect x="${x}" y="0" width="${400 - x}" height="292" fill="#9dbdb5"/><rect x="${x}" y="0" width="5" height="292" fill="#7fa49b"/>`;
-const mat = `<rect x="46" y="287" width="308" height="9" rx="4" fill="#5c7fa8"/>`;
+const wall = x => `<g class="bg"><rect x="${x}" y="-90" width="400" height="382" fill="#9dbdb5"/><rect x="${x}" y="-90" width="5" height="382" fill="#7fa49b"/></g>`;
+const mat = `<rect class="bg" x="46" y="287" width="308" height="9" rx="4" fill="#5c7fa8"/>`;
 const post = (x, y1 = 20, y2 = 289, w = 9) => seg([x, y1], [x, y2], w, C.frame);
 const pulley = (x, y) => `<circle cx="${x}" cy="${y}" r="8" fill="${C.frame}"/><circle cx="${x}" cy="${y}" r="3" fill="${C.iron}"/>`;
 const pad = (a, b, w = 13) => seg(a, b, w, C.pad);
