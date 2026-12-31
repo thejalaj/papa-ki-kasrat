@@ -159,6 +159,8 @@ ol li::before {
 .care b { display: block; color: #7a4a00; font-size: calc(19px * var(--fs)); }
 .care.now { background: var(--sun); }
 .posture.load { border-left-color: #8a5a00; }
+.posture.feel { border-left-color: #c2371c; }
+.posture.feel b { color: #b02f16; }
 .posture.load b { color: #7a4a00; }
 .meta.now { border-radius: 10px; }
 .row em { display: inline-block; margin-left: 10px; padding: 1px 10px; border-radius: 10px; background: #ffe0d6; color: #8f2410; font-style: normal; font-size: calc(17px * var(--fs)); font-weight: 600; }

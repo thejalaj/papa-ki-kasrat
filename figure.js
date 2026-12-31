@@ -103,7 +103,9 @@ const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
 function arrows(ex, turn, p) {
   const key = turn + '/' + p; ex.paths ??= {};
   if (ex.paths[key] !== undefined) return ex.paths[key];
-  const steps = Array.from({ length: 13 }, (_, i) => points(ex.pose(p ? 1 - i / 12 : i / 12, turn, p)));
+  /* the fingers and the knee get an arrow only when a move asks for it */
+  const extra = q => ex.track === 'tip' ? { tip: go(q.arm(rise(q.hip, q.torso, L.torso))[1], q.palm, 34) } : ex.track === 'knee' ? { knee: q.leg(q.hip)[0] } : {};
+  const steps = Array.from({ length: 13 }, (_, i) => { const q = ex.pose(p ? 1 - i / 12 : i / 12, turn, p); return { ...points(q), ...extra(q) }; });
   const all = Object.keys(steps[0]).map(k => { const pts = steps.map(s => s[k]); return { k, pts, len: pts.slice(1).reduce((n, q, i) => n + dist(q, pts[i]), 0) }; }).sort((a, b) => b.len - a.len);
   let pick = ex.track ? all.filter(a => a.k === ex.track) : all.filter(a => a.len > .68 * all[0].len);
   pick = pick.filter((a, i) => !pick.slice(0, i).some(b => dist(a.pts[6], b.pts[6]) < 45)).slice(0, 2);
@@ -129,8 +131,9 @@ function person(p, muscle, effort, spine) {
   const deep = (dx, dy, art) => `<g transform="translate(${dx} ${dy})">${art}</g>`;       // the far side sits a little behind
   if (p.lever) out.push(seg(near[1], p.lever, 7, C.frame));
   out.push(deep(p.armFar ? 1 : p.palm === 180 ? 0 : 5, p.armFar ? -2 : -5, arm(far, sh, true, p.weightFar, p.armFar ? p.palmFar : p.palm)), deep(0, -3, leg(fl, hip, true, p.bare)));
+  if (p.strap) out.push(stroke(near[1], p.strap, 6, '#a5561c'), stroke(near[1], p.strap, 3.500, '#f0a04b'));
   if (p.cable) out.push(stroke(near[1], p.cable, 2.5, C.iron));
-  if (muscle === 'thigh' || p.hotFar) out.push(deep(0, -3, muscle === 'thigh' ? flesh(hip, fl[0], .22, .82, -4, 11) : muscle === 'ham' ? flesh(hip, fl[0], .25, .85, 5, 12) : muscle === 'calf' ? flesh(fl[0], fl[1], .1, .58, 4, 11) : ''));
+  if (muscle === 'thigh' && !p.one || p.hotFar) out.push(deep(0, -3, muscle === 'thigh' ? flesh(hip, fl[0], .22, .82, -4, 11) : muscle === 'ham' ? flesh(hip, fl[0], .25, .85, 5, 12) : muscle === 'calf' ? flesh(fl[0], fl[1], .1, .58, 4, 11) : ''));
   const neck = trunk(mix(sh, hd, -.15), mix(sh, hd, .62), [7, 6.6, 7.4], [8.4, 7.6, 8.4]), breath = Math.sin(performance.now() / 900) * .7;
   const hips = trunk(rise(hip, p.torso, -7), rise(hip, p.torso, 17), [13, 15, 15], [15.5, 17, 14.5]);
   const shirt = trunk(mix(hip, sh, .1), mix(hip, sh, .96), [15.6, 17 + belly, 17.2 + belly, 18.6 + breath + belly * .4, 17.6 + breath, 10.5], [15, 13.6, 13.2, 15.6, 16.6, 11.5], bend);
@@ -138,12 +141,13 @@ function person(p, muscle, effort, spine) {
   const b = o => o - bend * .8;
   if (muscle === 'chest') out.push(flesh(hip, sh, .6, .9, b(9), 15));
   if (muscle === 'abs') out.push(flesh(hip, sh, .16, .56, b(9), 13));
-  if (muscle === 'thigh') out.push(flesh(hip, nl[0], .22, .82, -5, 14));
+  if (muscle === 'thigh' && !(p.one && p.hotFar)) out.push(flesh(hip, nl[0], .22, .82, -5, 14));
   if (muscle === 'ham' && !p.hotFar) out.push(flesh(hip, nl[0], .25, .85, 5, 13));
   if (muscle === 'hip') out.push(flesh(hip, sh, -.1, .17, -9, 16));
   if (muscle === 'calf' && !p.hotFar) out.push(flesh(nl[0], nl[1], .1, .58, 4, 12));
   out.push(arm(near, sh, false, p.weight, p.palm));
   if (muscle === 'back') out.push(flesh(hip, sh, .34, .88, -(9 + bend * .8), 13));
+  if (muscle === 'neck') out.push(flesh(sh, hd, -.3, .5, -7, 10));
   if (muscle === 'shoulder') out.push(flesh(sh, near[0], -.12, .42, 0, 16));
   if (muscle === 'fore') out.push(flesh(near[0], near[1], .08, .7, 1, 9));
   if (muscle === 'biceps') out.push(flesh(sh, near[0], .3, .88, -3, 11));

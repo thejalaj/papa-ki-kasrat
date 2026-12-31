@@ -249,10 +249,15 @@ const extraNow = (kind, part) => flowItems(kind, part).filter(x => !x.sore).leng
 const canAdd = (kind, part) => flowItems(kind, part, extraNow(kind, part) + 1).length > flowItems(kind, part).length;
 function addFlow(kind, part, by) { extras[`${part}/${kind}`] = Math.max(0, extraNow(kind, part) + by); store.set('more', JSON.stringify(extras)); }
 const hashPart = () => location.hash.slice(1).split('/')[0];
+/* about how long the voice takes to explain and do these moves */
+const minutesOf = (kind, items) => Math.round(items.reduce((sum, x) => {
+  const m = flowMove(kind, x.key), P = m.plan || planOf(m), [up, stay, down] = m.tempo || [1800 / (m.speed || 1), m.hold ?? 700, 2400 / (m.speed || 1)];
+  return sum + 12000 + [m.name, m.care || '', m.posture, m.hands, ...m.steps, feelOf(kind, m)].reduce((n, s) => n + (s ? guess(s) : 0), 0) + (P.minutes ? P.minutes * 60000 : m.timer ? (m.hold + 5000) * P.reps * P.sides + (P.sides - 1) * 6000 : (up + stay + down + 300) * P.reps * (P.alternate ? 2 : P.sides));
+}, 0) / 60000);
 function stepInside(part, kind) {
   const items = flowItems(kind, part), n = items.length, warm = kind === 'warm', nameOf = x => flowMove(kind, x.key).name, done = items.every(x => isDone(kind, x.id));
   return `<h2><i>${warm ? 1 : 3}</i>${warm ? tr('पहले वार्म-अप करें', 'Warm up first') : tr('आख़िर में स्ट्रेचिंग करें', 'Stretch at the end')}</h2>
-  <a class="duo" href="#${part}/${kind}/1">${pic(`${kind}/${part}`)}<span>${warm ? tr(`${n} आसान हलचल, शरीर को तैयार करने के लिए`, `${n} easy moves to get your body ready`) : tr(`${n} आसान स्ट्रेच, शरीर को आराम देने के लिए`, `${n} easy stretches to relax your body`)}</span>
+  <a class="duo" href="#${part}/${kind}/1">${pic(`${kind}/${part}`)}<span>${warm ? tr(`${n} हलचल, शरीर को तैयार करने के लिए। लगभग ${minutesOf(kind, items)} मिनट।`, `${n} moves to get your body ready. About ${minutesOf(kind, items)} minutes.`) : tr(`${n} स्ट्रेच, शरीर को आराम देने के लिए। लगभग ${minutesOf(kind, items)} मिनट।`, `${n} stretches to relax your body. About ${minutesOf(kind, items)} minutes.`)}</span>
   <span class="which">${items.filter(x => !x.sore).map(nameOf).join(', ')}${items.filter(x => x.sore).map(x => `<b>+ ${tr(`${partName(x.sore)} के लिए`, `For your ${partName(x.sore).toLowerCase()}`)}: ${nameOf(x)}</b>`).join('')}</span><b class="go">${done ? TICK : ICON.play}${done ? tr('आज हो गया, फिर करें', 'Done today, do it again') : warm ? tr('वार्म-अप शुरू करें', 'Start the warm-up') : tr('स्ट्रेचिंग शुरू करें', 'Start stretching')}</b></a>
   <div class="dial many"><span>${tr('कितने करने हैं?', 'How many?')}</span><button data-more="-1" aria-label="${tr('एक कम करें', 'One less')}"${extraNow(kind, part) > 0 ? '' : ' disabled'}>−</button><output>${n}</output><button data-more="1" aria-label="${tr('एक और जोड़ें', 'Add one more')}"${canAdd(kind, part) ? '' : ' disabled'}>+</button></div>`;
 }
@@ -379,7 +384,7 @@ function askLog() { const box = app.querySelector('.log'); if (!box) return; box
 const choices = part => lineup(part).map(id => row(`#${part}/${id}`, `ex/${id}`, EX[id].name, EX[id].count + (EX[id].hard ? `<em>${tr('मुश्किल', 'Hard')}</em>` : '') + lastNote(id), isDone('ex', id))).join('');
 function list(part) {
   app.innerHTML = `${backTo('#gym')}<h1>${tr(`${partName(part)} की कसरत`, `${partName(part).replace(/s$/, '')} exercises`)}</h1><details class="sore"${soreParts().includes(part) ? ' open' : ''}>${soreInside(part)}</details>${stepCard(part, 'warm')}
-    <section class="step" id="pick"><h2><i>2</i>${tr('अब कसरत चुनें', 'Now choose an exercise')}</h2><p class="tip">${tr('शुरू में 2 या 3 कसरत काफ़ी हैं।', '2 or 3 exercises are enough to begin with.')}</p>
+    <section class="step" id="pick"><h2><i>2</i>${tr('अब कसरत चुनें', 'Now choose an exercise')}</h2><p class="tip">${tr('शुरू में 2 या 3 कसरत काफ़ी हैं। पहला सेट हमेशा हल्का करें।', '2 or 3 exercises are enough to begin with. Always keep the first set light.')}</p>
     <div class="switch place" data-on="${place === 'g' ? 0 : 1}"><button data-p="g" aria-pressed="${place === 'g'}">${tr('जिम में', 'At the gym')}</button><button data-p="h" aria-pressed="${place === 'h'}">${tr('घर पर', 'At home')}</button></div>
     <div class="rows">${choices(part)}</div></section>${stepCard(part, 'cool')}${finishCard()}`;
   app.querySelectorAll('.place button').forEach(b => b.onclick = () => {
@@ -405,7 +410,9 @@ function explain(ex) {
 /* one move on its own screen: exercise, warm-up, stretch or asana */
 const loadOf = ex => tr(LOAD, window.EN?.load)[ex.load], safety = () => tr(SAFE, window.EN?.safe);
 let stage = null;                            // the picture the narrator controls
-function show(ex, { back, top = '', bottom = '', log = '', rest = false, guided = false, finish, id }) {
+/* where a warm-up or stretch should be felt */
+const feelOf = (kind, move) => { const k = move.feel || move.muscle; return tr(FELT, window.EN?.felt)[kind]?.[k] || ''; };
+function show(ex, { back, feel = '', top = '', bottom = '', log = '', rest = false, guided = false, finish, id }) {
   app.innerHTML = `${backTo(back)}${top}
     <h1 class="name">${ex.name}</h1><p class="meta">${ex.aka ? `${ex.aka}<br>` : ''}<b>${ex.count}</b>${explain(ex) ? `<br>${explain(ex)}` : ''}${ex.need ? `<br>${tr('ज़रूरत', 'You need')}: ${ex.need}` : ''}${ex.label && !(ex.name + ex.need).toLowerCase().includes(ex.label.toLowerCase()) ? `<br>${tr('मशीन पर लिखा नाम', 'Name on the machine')}: <span lang="en">${ex.label}</span>` : ''}</p>
     ${ex.care ? `<p class="care"><b>${tr('ध्यान दें', 'Take care')}</b>${ex.care}</p>` : ''}
@@ -416,6 +423,7 @@ function show(ex, { back, top = '', bottom = '', log = '', rest = false, guided 
     ${ex.clip ? `<div class="switch" data-on="0"><button data-v="0" aria-pressed="true">${tr('एनिमेशन', 'Animation')}</button><button data-v="1" aria-pressed="false">${tr('असली वीडियो', 'Real video')}</button></div><p class="credit" hidden>${tr('वीडियो', 'Video')}: Goulart, wger.de (CC BY-SA 4.0)</p>` : ''}${log}
     <div class="hands${ex.grip ? '' : ' plain'}">${ex.grip ? gripPicture(ex.grip) : ''}<p><b>${tr('हाथ ऐसे रखें', 'Hand position')}</b>${ex.hands}</p></div>
     <p class="posture"><b>${tr('सही मुद्रा', 'Posture')}</b>${ex.posture}</p>
+    ${feel ? `<p class="posture feel"><b>${tr('कहाँ महसूस हो', 'Where you should feel it')}</b>${feel}</p>` : ''}
     ${ex.load ? `<p class="posture load"><b>${tr('कितना वज़न लें', 'How much weight')}</b>${loadOf(ex)}</p>` : ''}
     <ol>${ex.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>
     ${ex.mistakes ? `<details class="wrong"><summary>${tr('आम गलतियाँ देखें', 'See common mistakes')}</summary><ul>${ex.mistakes.map(m => `<li>${m}</li>`).join('')}</ul></details>` : ''}<p class="safe">${safety()}</p>${bottom}`;
@@ -478,7 +486,7 @@ function flow({ base, title, items, back, end, kind, finish }, n) {
   const last = n === items.length, prev = n > 1 ? `#${base}/${n - 1}` : '', [part, type] = base.split('/'), { move, id, sore } = items[n - 1], as = part === 'yoga' ? 'yoga' : type;
   const again = last && as !== 'yoga' && canAdd(as, part) ? `<div class="after"><p>${tr('थोड़ा और करना है?', 'Want to do a little more?')}</p><a class="go calm onemore" href="#${base}/${n + 1}">+ ${as === 'warm' ? tr('एक और वार्म-अप करें', 'One more warm-up') : tr('एक और स्ट्रेच करें', 'One more stretch')}</a></div>` : '';
   mark(as, id);
-  show(move, { back, guided, bottom: again + (last ? steer(prev, kind === 'done' ? back : '#done', end, kind) : steer(prev, `#${base}/${n + 1}`, `${tr('अगला', 'Next')}: ${items[n].move.name}`)),
+  show(move, { back, guided, feel: feelOf(as, move), bottom: again + (last ? steer(prev, kind === 'done' ? back : '#done', end, kind) : steer(prev, `#${base}/${n + 1}`, `${tr('अगला', 'Next')}: ${items[n].move.name}`)),
     finish: last ? finish : async () => { await say(tr('यह पूरा हुआ। अब अगला।', 'That one is done. Now the next one.')); app.querySelector('.next').click(); },
     top: `<p class="count"><b>${title}</b><span>${tr(`${items.length} में से ${n}`, `${n} of ${items.length}`)}</span></p><div class="dots" aria-hidden="true">${items.map((_, i) => `<i${i < n ? ` class="on${i === n - 1 ? ' new' : ''}"` : ''}></i>`).join('')}</div>${sore ? `<p class="tip">${tr(`${partName(sore)} में दर्द के लिए जोड़ा गया`, `Added for your sore ${partName(sore).toLowerCase()}`)}</p>` : ''}` });
 }
@@ -628,7 +636,9 @@ async function lesson(ex, flow) {
   S.see = { arrow: false, spine: true }; await say(tr(`सही मुद्रा। ${ex.posture}`, `Posture. ${ex.posture}`), $('.posture'));
   S.see = { arrow: false }; await doHands(ex);
   if (ex.load) await say(tr(`कितना वज़न लें। ${loadOf(ex)}`, `How much weight. ${loadOf(ex)}`), $('.load'));
-  await doSteps(ex); await S.to(0, hurry ? 200 : 1500);
+  await doSteps(ex);
+  if ($('.feel')) { S.see = { arrow: false, glow: 1 }; await say([...$('.feel').childNodes].map(x => x.textContent).join(dot() + ' '), $('.feel')); S.see = { arrow: false }; }
+  await S.to(0, hurry ? 200 : 1500);
   if (!flow) {
     await say(ex.timer || ex.steady ? tr('साँस रोकें नहीं, आराम से लेते रहें।', 'Don\'t hold your breath. Keep breathing easily.') : tr('ज़ोर लगाते समय साँस छोड़ें, वापस आते समय साँस लें।', 'Breathe out as you push or pull, and breathe in as you come back.'));
     await say(`${ex.count}${dot()} ${explain(ex)}`, $('.meta'));
@@ -665,7 +675,7 @@ async function coach(ex, { flow, finish, id, extra }) {
           const secs = ex.hold / 1000; tally(secs, `${tr('सेकंड', 'seconds')}${P.reps > 1 ? `, ${r}/${P.reps}` : ofSet}`, 1, 'time');
           await move(1, 2000, wordsOf(ex, 0)[0] + dot());
           say(r === 1 ? tr(`${secs} सेकंड रुकें, साँस लेते रहें।`, `Hold for ${secs} seconds and keep breathing.`) : tr('रुकें।', 'Hold.'));
-          await S.wait(ex.hold, left => { tally(left, `${tr('सेकंड', 'seconds')}${P.reps > 1 ? `, ${r}/${P.reps}` : ofSet}`, (left - 1) / secs, 'time'); if (secs >= 20 && left === secs / 2) quick(tr('आधा हो गया।', 'Halfway there.')); if (left && left < 4) quick(num(left)); });
+          await S.wait(ex.hold, left => { tally(left, `${tr('सेकंड', 'seconds')}${P.reps > 1 ? `, ${r}/${P.reps}` : ofSet}`, (left - 1) / secs, 'time'); if (secs >= 20 && left === secs / 2) quick(flow ? tr('आधा हो गया। साँस छोड़ते हुए शरीर ढीला छोड़ें।', 'Halfway there. Breathe out and let your body relax.') : tr('आधा हो गया।', 'Halfway there.')); if (left && left < 4) quick(num(left)); });
           await move(0, 2400, wordsOf(ex, 0)[1] + dot()); await S.wait(600);
         }
       } else for (let r = 1; r <= P.reps; r++) for (let half = 0; half < (P.alternate ? 2 : 1); half++) {

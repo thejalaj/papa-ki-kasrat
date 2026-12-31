@@ -35,7 +35,7 @@
   }
   function show(i, one = STEPS[i], of = STEPS.length) {
     at = i; step = one; const [title, text] = tr(step.hi, step.en), last = i === of - 1;
-    if (step.full) did[today] = { warm: ['march', 'legswing', 'half'], ex: ['legpress', 'legext'], yoga: [], cool: ['quad', 'hamseat', 'calfwall'] }; else delete did[today];
+    if (step.full) did[today] = { warm: ['march', 'legswing', 'anklerock', 'half'], ex: ['legpress', 'legext'], yoga: [], cool: ['quad', 'hamseat', 'calfwall', 'kneechest'] }; else delete did[today];
     if (step.at !== undefined) { way = 'fade'; route(step.at); hush(); }
     if (step.set) step.set();
     box.classList.toggle('top', !!step.top);

@@ -4,7 +4,7 @@ An exercise and yoga guide in Hindi and English: pick a body part, pick a gym or
 Plain HTML, CSS and JavaScript with no build step. Works offline after the first visit.
 
 - `exercises.js`: every exercise, its Hindi text and its movement. Edit names, counts and steps here.
-- `routines.js`: warm-ups and stretches for each body part.
+- `routines.js`: warm-ups and stretches for each body part, from gentle to harder (`FLOW`), and where each should be felt (`FELT`).
 - `yoga.js`: asanas and yoga sessions.
 - `english.js`: the English words for every move, loaded only in English. Button and voice text is in `app.js` as `tr('Hindi', 'English')`.
 - `guide.js`: "How to use the app", shown over the real screens. Loaded only when opened; `#help` opens it directly.
