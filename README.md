@@ -16,3 +16,5 @@ Feedback goes to a one-question Google Form; its address is `FEEDBACK` in `app.j
 Run locally: `python3 -m http.server 4180`
 
 The optional real video clips are by Goulart, streamed from [wger.de](https://wger.de), licensed [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/).
+
+Each body part has its own list of warm-ups and stretches in `routines.js`; people can add one more, or mark a sore part to get a move for it. Opening a move ticks it as done for the day, and finishing shows a celebration screen. All of this is kept only on the phone.

@@ -51,6 +51,46 @@ const WARM = {
     care: 'घुटनों में दर्द हो तो थोड़ा ही बैठें।',
     pose: t => ({ hip: [lerp(202, 178, t), lerp(158, 184, t)], torso: lerp(1, 24, t), arm: byAngles(lerp(10, 84, t), lerp(16, 90, t)), leg: footAt(208, 282), legFar: footAt(198, 282) }),
     steps: ['पैर कंधे जितने खुले रखकर खड़े हों।', 'हाथ सामने करें और कूल्हे पीछे ले जाएँ।', 'सिर्फ़ आधा नीचे जाएँ, पूरा न बैठें।', 'एड़ियों पर ज़ोर देकर वापस खड़े हों।'] },
+  swing: { name: 'हाथ आगे-पीछे झुलाना', count: '15 बार', muscle: 'shoulder', words: ['हाथ आगे', 'हाथ पीछे'], steady: true, cue: 'sudr', speed: 1.6, hold: 0,
+    posture: 'पैर कंधे जितने खुले, पीठ सीधी, घुटने हल्के ढीले।',
+    hands: 'हाथ सीधे पर ढीले, हथेलियाँ एक-दूसरे की ओर।',
+    pose: t => ({ ...stand(190), arm: byAngles(lerp(-38, 78, t), lerp(-30, 86, t)) }),
+    steps: ['सीधे खड़े हों, कंधे ढीले छोड़ें।', 'दोनों हाथ सामने कंधे की ऊँचाई तक झुलाएँ।', 'फिर उन्हें आराम से पीछे जाने दें।', 'बिना झटके के झुलाते रहें।'] },
+  punch: { name: 'हल्के मुक्के चलाना', count: 'हर हाथ से 10 बार', muscle: 'chest', words: ['मुक्का सामने', 'हाथ वापस'], steady: true, cue: 'ssrr', speed: 2, hold: 60,
+    posture: 'एक पैर थोड़ा आगे, घुटने हल्के मुड़े, पीठ सीधी।',
+    hands: 'दोनों मुट्ठियाँ ठोड़ी के सामने, अँगूठा मुट्ठी के बाहर।',
+    pose: (t, turn) => { const out = byAngles(lerp(18, 86, t), lerp(148, 90, t)), guard = byAngles(20, 146); return { hip: [186, 161], torso: lerp(3, 7, t), head: 2, leg: footAt(212, 282), legFar: footAt(166, 282), arm: turn ? guard : out, armFar: turn ? out : guard }; },
+    steps: ['एक पैर थोड़ा आगे रखकर खड़े हों।', 'दोनों मुट्ठियाँ ठोड़ी के सामने रखें।', 'एक हाथ सामने सीधा करें और तुरंत वापस लाएँ।', 'फिर दूसरे हाथ से करें, धीरे और हल्के से।'] },
+  pull: { name: 'खाली हाथ पीछे खींचना', count: '10 बार', muscle: 'back', words: ['कोहनियाँ पीछे', 'हाथ सामने'], steady: true, cue: 'suhd', speed: 1.3, hold: 400,
+    posture: 'पीठ सीधी, छाती खुली, कंधे नीचे रखें।',
+    hands: 'मुट्ठी ढीली, हथेलियाँ एक-दूसरे की ओर।',
+    pose: t => ({ ...stand(180), arm: byAngles(lerp(84, -46, t), lerp(90, 92, t)) }),
+    steps: ['सीधे खड़े हों, दोनों हाथ सामने सीधे करें।', 'कोहनियाँ मोड़कर पीछे खींचें।', 'पीठ के बीच में हल्का कसाव महसूस करें।', 'हाथ फिर से सामने सीधे करें।'] },
+  pressup: { name: 'खाली हाथ ऊपर दबाना', count: '10 बार', muscle: 'triceps', words: ['हाथ ऊपर', 'कंधों तक वापस'], steady: true, cue: 'suhd', speed: 1.3, hold: 200,
+    posture: 'पैर कंधे जितने खुले, पीठ सीधी, कमर पीछे न मोड़ें।',
+    hands: 'मुट्ठी ढीली, हथेलियाँ सामने की ओर, कलाई सीधी।',
+    pose: t => ({ ...stand(190), arm: handAt(lerp(211, 195, t), lerp(66, -7, t)) }),
+    steps: ['सीधे खड़े हों, मुट्ठियाँ कंधों के पास रखें।', 'दोनों हाथ सिर के ऊपर सीधे करें।', 'कंधे कान से दूर रखें।', 'धीरे-धीरे हाथ कंधों तक वापस लाएँ।'] },
+  kneelift: { name: 'घुटना ऊपर, हाथ नीचे', count: 'हर पैर से 8 बार', track: 'hand', muscle: 'abs', words: ['घुटना ऊपर, हाथ नीचे', 'वापस सीधे हों'], steady: true, cue: 'suhr', speed: 1.4, hold: 150,
+    posture: 'पीठ सीधी, पेट हल्का कसा हुआ, नज़र सामने।',
+    hands: 'दोनों हाथ सिर के ऊपर सीधे, हथेलियाँ एक-दूसरे की ओर।',
+    care: 'संतुलन न बने तो एक हाथ से कुर्सी या दीवार पकड़ें।',
+    pose: (t, turn) => { const up = legAngles(lerp(0, 88, t), lerp(-2, 2, t)), down = footAt(190, 282); return { hip: [190, 158], torso: lerp(0, 7, t), head: lerp(0, 10, t), leg: turn ? down : up, legFar: turn ? up : down, arm: byAngles(lerp(168, 28, t), lerp(176, 52, t)) }; },
+    steps: ['सीधे खड़े हों, दोनों हाथ ऊपर उठाएँ।', 'एक घुटना उठाएँ और हाथ घुटने की ओर नीचे लाएँ।', 'पेट को हल्का कसें।', 'वापस सीधे हों, फिर दूसरे पैर से करें।'] },
+  heelback: { name: 'एड़ी पीछे उठाना', count: 'हर पैर से 10 बार', muscle: 'ham', words: ['एड़ी पीछे ऊपर', 'पैर नीचे'], steady: true, cue: 'suhr', speed: 1.6, hold: 100, prop: () => wall(274),
+    posture: 'पीठ सीधी, दोनों घुटने पास-पास और नीचे की ओर।',
+    hands: 'एक हथेली दीवार पर, कंधे की ऊँचाई पर। दूसरा हाथ ढीला रखें।',
+    pose: (t, turn) => { const up = legAngles(lerp(0, -6, t), lerp(-2, -108, t), lerp(0, -78, t)), down = footAt(190, 282); return { hip: [190, 158], torso: lerp(0, 3, t), ...swap(turn, up, down), hotFar: !!turn, arm: byAngles(-4, 8), armFar: handAt(269, 98), palmFar: 180 }; },
+    steps: ['दीवार के पास खड़े होकर एक हाथ से सहारा लें।', 'एक एड़ी को पीछे कूल्हे की ओर उठाएँ।', 'घुटना आगे न जाने दें।', 'पैर नीचे रखें, फिर दूसरे पैर से करें।'] },
+  calfup: { name: 'एड़ियाँ ऊपर-नीचे करना', count: '12 बार', muscle: 'calf', words: ['एड़ियाँ ऊपर', 'एड़ियाँ नीचे'], steady: true, cue: 'suhd', speed: 1.4, hold: 300,
+    posture: 'पीठ सीधी, नज़र सामने, पैर कूल्हे जितने खुले।',
+    hands: 'हथेलियाँ दीवार पर कंधे की ऊँचाई पर, सिर्फ़ संतुलन के लिए।', grip: 'flat wall shoulder', prop: EX.heel.prop, pose: EX.heel.pose,
+    steps: ['दीवार के सामने खड़े होकर हाथ दीवार पर रखें।', 'धीरे से दोनों एड़ियाँ ऊपर उठाएँ।', 'पंजों पर एक पल रुकें।', 'एड़ियाँ आराम से नीचे लाएँ।'] },
+  kickout: { name: 'बैठकर पैर सीधे करना', count: 'हर पैर से 8 बार', muscle: 'thigh', words: ['पैर सीधा', 'पैर नीचे'], steady: true, cue: 'suhr', speed: 1.4, hold: 250, prop: () => chair(130, 224),
+    posture: 'पीठ सीधी, दोनों पैर कूल्हे जितने खुले।',
+    hands: 'दोनों हाथों से कुर्सी की सीट के किनारे पकड़ें।',
+    pose: (t, turn) => ({ hip: [172, 207], torso: 0, ...swap(turn, legAngles(lerp(79, 84, t), lerp(0, 78, t), lerp(0, 66, t)), legAngles(79, 0)), arm: handAt(184, 204) }),
+    steps: ['कुर्सी पर सीधे बैठें, दोनों पैर ज़मीन पर रखें।', 'एक पैर को सामने सीधा करें।', 'पंजा अपनी ओर खींचें।', 'पैर नीचे रखें, फिर दूसरे पैर से करें।'] },
 };
 
 const COOL = {
@@ -102,11 +142,47 @@ const COOL = {
     hands: 'पूरी हथेली दीवार पर, दोनों हाथ कंधों जितनी दूरी पर, उँगलियाँ ऊपर की ओर।', grip: 'flat wall shoulder',
     pose: (t, turn) => ({ hip: [lerp(182, 202, t), lerp(166, 172, t)], torso: lerp(8, 18, t), ...swap(turn, footAt(144, 282), footAt(234, 282)), arm: handAt(287, 106), palm: 180 }),
     steps: ['दीवार के सामने खड़े होकर दोनों हाथ दीवार पर रखें।', 'एक पैर पीछे ले जाएँ, एड़ी ज़मीन पर रखें।', 'आगे वाला घुटना मोड़कर शरीर को आगे ले जाएँ।', '20 सेकंड रुकें, फिर दूसरा पैर करें।'] },
+  wallopen: { name: 'दीवार से छाती खोलना', hold: 20000, timer: true, count: 'हर हाथ 20 सेकंड रुकें', track: 'foot', muscle: 'chest', words: ['शरीर आगे ले जाएँ', 'आराम से वापस'], cue: 'ssuh', prop: () => `<g transform="translate(240 0) scale(-1 1)">${wall(120)}</g>`,
+    posture: 'पीठ सीधी, छाती सामने, कंधा नीचे रखें।',
+    hands: 'एक हथेली पीछे की दीवार पर, कंधे की ऊँचाई पर। दूसरा हाथ ढीला रखें।',
+    care: 'कंधे में दर्द हो तो हाथ थोड़ा नीचे रखें।',
+    pose: t => { const x = lerp(180, 200, t); return { hip: [x, 158], torso: lerp(0, 2, t), leg: footAt(lerp(190, 230, t), 282), legFar: footAt(174, 282), arm: handAt(126, 92, -1), palm: 180, armFar: byAngles(4, 10) }; },
+    steps: ['दीवार की ओर पीठ करके, एक क़दम दूर खड़े हों।', 'एक हाथ पीछे ले जाकर हथेली दीवार पर रखें।', 'एक पैर आगे बढ़ाएँ, जब तक छाती में हल्का खिंचाव न आए।', '20 सेकंड रुकें, फिर दूसरे हाथ से करें।'] },
+  wrist: { name: 'कलाई का स्ट्रेच', hold: 20000, timer: true, count: 'हर हाथ 20 सेकंड रुकें', track: 'handFar', view: '122 8 200 156', muscle: 'fore', words: ['उँगलियाँ अपनी ओर', 'आराम से छोड़ें'], cue: 'ssuh',
+    posture: 'पीठ सीधी, कंधे नीचे और ढीले रखें।',
+    hands: 'एक हाथ सामने सीधा, उँगलियाँ ऊपर। दूसरे हाथ से उन उँगलियों को पकड़ें।',
+    pose: t => ({ ...stand(180), arm: byAngles(72, 102), palm: lerp(128, 204, t), armFar: handAt(lerp(264, 251, t), lerp(74, 60, t)) }),
+    steps: ['सीधे खड़े हों, एक हाथ सामने सीधा करें।', 'हथेली सामने और उँगलियाँ ऊपर की ओर करें।', 'दूसरे हाथ से उँगलियाँ हल्के से अपनी ओर खींचें।', '20 सेकंड रुकें, फिर दूसरे हाथ से करें।'] },
 };
 
-/* What each body part gets. [move, muscle] shows a different working muscle for the same move. */
+/* Every warm-up and stretch a body part can have, in the order they are given: the first `usual` ones to begin with, then one more each
+   time he asks for one more. 'move:muscle' shows a different working muscle for the same move; yoga poses can be used too.
+   sore: what is added when that part is sore from an earlier workout, gentlest first. */
 const FLOW = {
-  warm: { title: 'वार्म-अप', moves: WARM, chest: ['march', 'circle', 'wallwarm'], back: ['march', 'circle', 'hinge'], shoulder: ['march', 'circle', 'raise'], arm: ['march', 'circle', 'empty'], belly: ['march', 'raise', 'hinge'], leg: ['march', 'legswing', 'half'] },
-  cool: { title: 'स्ट्रेचिंग', moves: COOL, chest: ['open', 'uphold'], back: ['chairback', 'kneechest'], shoulder: ['uphold', 'tri'], arm: [['open', 'biceps'], 'tri'], belly: ['cobra', ['uphold', 'abs']], leg: ['quad', 'hamseat', 'calfwall'] },
+  warm: { title: 'वार्म-अप', moves: WARM, usual: () => 3, face: 1,
+    chest: ['punch', 'wallwarm', 'circle', 'swing:chest', 'raise', 'march'], back: ['march', 'pull', 'hinge', 'marjari', 'circle:back', 'swing:back'],
+    shoulder: ['march', 'circle', 'raise', 'pressup:shoulder', 'swing', 'pull'], arm: ['punch:biceps', 'empty', 'pressup', 'swing:biceps', 'circle', 'march'],
+    belly: ['march', 'kneelift', 'hinge:abs', 'marjari:abs', 'raise:abs', 'half'], leg: ['march', 'legswing', 'half', 'heelback', 'calfup', 'kickout'],
+    sore: { chest: ['swing:chest', 'wallwarm', 'circle'], back: ['pull', 'marjari', 'hinge'], shoulder: ['circle', 'raise', 'pressup:shoulder'], arm: ['empty', 'pressup', 'swing:biceps'], belly: ['raise:abs', 'marjari:abs', 'kneelift'], leg: ['legswing', 'heelback', 'calfup', 'kickout'] } },
+  cool: { title: 'स्ट्रेचिंग', moves: COOL, usual: part => part === 'leg' ? 3 : 2, face: 0,
+    chest: ['open', 'uphold', 'wallopen', 'cobra:chest', 'bala'], back: ['chairback', 'kneechest', 'bala', 'uphold:back', 'paschim'],
+    shoulder: ['uphold', 'tri', 'wallopen:shoulder', 'chairback:shoulder', 'bala:shoulder'], arm: ['open:biceps', 'tri', 'wrist', 'wallopen:biceps', 'uphold:triceps'],
+    belly: ['cobra', 'uphold:abs', 'kneechest', 'bala', 'chairback'], leg: ['quad', 'hamseat', 'calfwall', 'kneechest', 'paschim'],
+    sore: { chest: ['open', 'wallopen', 'cobra:chest'], back: ['chairback', 'kneechest', 'bala'], shoulder: ['uphold', 'tri', 'wallopen:shoulder'], arm: ['tri', 'wrist', 'wallopen:biceps'], belly: ['uphold:abs', 'cobra', 'bala'], leg: ['hamseat', 'quad', 'calfwall', 'paschim'] } },
 };
-const flowMoves = (kind, part) => FLOW[kind][part].map(m => Array.isArray(m) ? { ...FLOW[kind].moves[m[0]], muscle: m[1] } : FLOW[kind].moves[m]);
+/* the moves to do: the usual ones, one for every sore part, then `extra` more. The sore ones come second and keep their place,
+   so asking for one more always adds a new move at the end */
+function flowKeys(kind, part, extra = 0, sore = []) {
+  const F = FLOW[kind], id = k => k.split(':')[0], n = F.usual(part), first = F[part].slice(0, n), has = new Set(first.map(id)), added = [];
+  for (const s of sore) { const k = [...F.sore[s], ...F[s]].find(k => !has.has(id(k))); if (k) { has.add(id(k)); added.push({ key: k, sore: s }); } }
+  const rest = F[part].slice(n).filter(k => !has.has(id(k))).slice(0, extra);
+  return [{ key: first[0] }, ...added, ...[...first.slice(1), ...rest].map(key => ({ key }))].map(x => ({ ...x, id: id(x.key) }));
+}
+const recast = {};
+function flowMove(kind, key) {
+  const [id, muscle] = key.split(':'), move = FLOW[kind].moves[id] || ASANA[id]; if (!muscle) return move;
+  const k = kind + key; return recast[k]?.steps === move.steps ? recast[k] : recast[k] = { ...move, muscle };   // made again only when the language changes
+}
+/* the figure on the celebration screen: arms up, with a medal */
+const CHEER = { name: '', muscle: '', breathing: true, tempo: [420, 260, 520], words: ['', ''], over: t => { const y = lerp(0, -9, t); return `<g transform="translate(0 ${f(y)})"><path d="M186 84L199 116L205 82" fill="none" stroke="#d4452b" stroke-width="5" stroke-linejoin="round"/><circle cx="199" cy="123" r="12" fill="#ffc53d" stroke="#b97a00" stroke-width="2.500"/><path d="M199 115.500L201.300 120.300L206.500 121L202.700 124.600L203.700 129.800L199 127.300L194.300 129.800L195.300 124.600L191.500 121L196.700 120.300Z" fill="#fff6dc"/></g>`; },
+  pose: t => { const y = lerp(0, -9, t); return { hip: [190, 160 + y], torso: 0, head: lerp(0, -10, t), arm: byAngles(lerp(128, 146, t), lerp(156, 160, t)), armFar: byAngles(lerp(232, 214, t), lerp(204, 200, t)), leg: footAt(206, 282 + y * .8, -1, lerp(0, -16, t)), legFar: footAt(176, 282 + y * .8, -1, lerp(0, -16, t)) }; } };

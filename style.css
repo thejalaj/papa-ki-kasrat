@@ -206,6 +206,59 @@ main:has(.sticky) { padding-bottom: 0; }
 .past li { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 12px; padding: 8px 2px; border-top: 1px solid var(--line); font-size: calc(19px * var(--fs)); }
 .was { display: block; margin-top: 2px; color: var(--teal); font-size: calc(18px * var(--fs)); font-weight: 600; }
 
+/* ---------- done ticks, sore parts, how many ---------- */
+.row { position: relative; }
+.did { position: absolute; top: 10px; left: 10px; display: flex; align-items: center; gap: 6px; padding: 5px 14px 5px 8px; border-radius: 20px; background: #12764a; color: #fff; font-size: calc(18px * var(--fs)); line-height: 1.35; font-weight: 600; }
+.did svg, .duo .go .tick, .finish .go svg, .week svg { fill: none; stroke: currentColor; stroke-width: 3; stroke-linecap: round; stroke-linejoin: round; }
+.did svg { width: 24px; height: 24px; }
+.duo .go svg:has(.tick) { fill: none; }
+.duo .which { grid-column: 1 / 3; font-size: calc(19px * var(--fs)); line-height: 1.45; overflow-wrap: anywhere; }
+.which b { display: block; color: #8f2410; }
+.many { grid-template-columns: minmax(0, 1fr) 56px 56px 56px; margin: 8px 0 0; padding: 6px 6px 6px 14px; border: 2px solid var(--line); border-radius: 18px; background: var(--card); }
+.many span { font-size: calc(20px * var(--fs)); line-height: 1.3; font-weight: 600; }
+.many output { text-align: center; font-size: 30px; font-weight: 700; font-variant-numeric: tabular-nums; }
+.sore { margin: 0 0 20px; border: 2px solid var(--line); border-radius: 18px; background: var(--card); }
+.sore summary { padding: 14px 16px; min-height: 58px; color: var(--teal); font-size: calc(21px * var(--fs)); line-height: 1.4; font-weight: 600; cursor: pointer; }
+.sore summary b { color: #8f2410; }
+.sore > p { margin: 0 14px 12px; }
+.chips { display: grid; grid-template-columns: repeat(auto-fill, minmax(calc(96px * var(--fs)), 1fr)); gap: 8px; margin: 0 14px 12px; }
+.chips button { min-height: 56px; padding: 4px; border: 2px solid var(--line); border-radius: 14px; background: none; color: inherit; font-size: calc(20px * var(--fs)); line-height: 1.2; font-weight: 600; touch-action: manipulation; }
+.chips [aria-pressed=true] { border-color: #8f2410; background: #8f2410; color: #fff; }
+.finish { padding: 14px 16px 16px; border-radius: 18px; background: #dcebe7; }
+.parts + .finish { margin-top: 22px; }
+.finish h2 { margin: 0 0 4px; }
+.finish .tip { margin: 0 0 12px; }
+.sticky .again, .sticky .other, .sticky .ask2 { display: none; }
+.sticky.choosing { flex-wrap: wrap; }
+.sticky.choosing .prev, .sticky.choosing .next { display: none; }
+.sticky.choosing .again, .sticky.choosing .other { display: flex; flex: 1 1 0; min-width: 0; border-width: 2px; }
+.sticky.choosing .ask2 { display: block; flex: 1 0 100%; margin: 0; text-align: center; font-size: calc(18px * min(var(--fs), 1.1)); line-height: 1.35; font-weight: 600; }
+.again { border: 0; }
+
+/* ---------- the celebration ---------- */
+.cheer { position: relative; overflow: hidden; border-radius: 22px; background: linear-gradient(#fff1c4, #d5e6e1); }
+.cheer svg { display: block; width: 100%; aspect-ratio: 400 / 250; }
+.cheer i { position: absolute; top: 0; width: 10px; height: 16px; border-radius: 3px; opacity: 0; }
+.proud { text-align: center; overflow-wrap: anywhere; }
+h1.proud { margin: 14px 0 4px; font-size: calc(38px * var(--fs)); line-height: 1.25; }
+p.proud { margin: 0 0 16px; font-size: calc(23px * var(--fs)); line-height: 1.45; }
+.sums { display: grid; grid-template-columns: repeat(auto-fit, minmax(calc(100px * var(--fs)), 1fr)); gap: 10px; }
+.sums p { margin: 0; padding: 12px 6px; border-radius: 18px; background: var(--teal); color: #fff; text-align: center; font-size: calc(19px * var(--fs)); line-height: 1.3; font-weight: 600; }
+.sums b { display: block; font-size: calc(44px * var(--fs)); line-height: 1.15; }
+.week { margin: 14px 0 0; padding: 14px 16px; border: 2px solid var(--line); border-radius: 18px; background: var(--card); }
+.week h2 { margin: 0 0 10px; font-size: calc(23px * var(--fs)); line-height: 1.35; }
+.week ol { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin: 0; }
+.week ol li { display: block; min-width: 0; padding: 0; text-align: center; font-size: calc(16px * min(var(--fs), 1.1)); }
+.week ol li::before { content: none; }
+.week ol i { display: grid; place-items: center; width: 38px; max-width: 100%; aspect-ratio: 1; margin: 0 auto 4px; border-radius: 50%; background: var(--stage); color: #fff; }
+.week ol .on i { background: #12764a; } .week .today { font-weight: 700; } .week .today i { box-shadow: 0 0 0 3px var(--sun); }
+.week svg { flex: none; width: 24px; height: 24px; }
+.week ul { list-style: none; margin: 0; padding: 0; }
+.week ul li { display: grid; grid-template-columns: 26px minmax(0, 1fr); align-items: center; gap: 0 10px; padding: 9px 0; border-top: 1px solid var(--line); font-size: calc(20px * var(--fs)); line-height: 1.35; overflow-wrap: anywhere; }
+.week ul svg { color: #12764a; }
+.week ul b { grid-column: 2; font-size: calc(17px * var(--fs)); color: var(--soft); }
+.cheer ~ .home { margin: 18px 0 8px; }
+
 /* ---------- motion: only transform and opacity, so it stays smooth on slow phones ---------- */
 .ring { transform: rotate(-90deg); fill: none; stroke-width: 6; }
 .tally .ring, .beat .ring { position: absolute; inset: 0; width: 100%; height: 100%; }
@@ -250,6 +303,10 @@ main:has(.sticky) { padding-bottom: 0; }
   .win path { stroke-dasharray: 60; animation: draw .5s .3s ease-out backwards; }
   .tick { stroke-dasharray: 60; animation: draw .35s ease-out backwards; }
   @keyframes draw { from { stroke-dashoffset: 60; } }
+  .cheer i { animation: fall 2.8s var(--wait) ease-in 3 both; }
+  @keyframes fall { 0% { opacity: 1; transform: translate(0, -24px); } 85% { opacity: 1; } 100% { opacity: 0; transform: translate(var(--drift), 300px) rotate(var(--turn)); } }
+  h1.proud { animation: puff .6s cubic-bezier(.3, 1.6, .5, 1) !important; }
+  .sticky.choosing .go, .did, .which b { animation: rise .24s ease-out backwards; }
   .log.look { animation: look 1.1s ease-out 2; }
   @keyframes look { 40% { box-shadow: 0 0 0 7px #ffc53d; border-color: #ffc53d; } }
   .past[open] ul, .wrong[open] ul { animation: rise .22s ease-out; }
@@ -262,4 +319,5 @@ main:has(.sticky) { padding-bottom: 0; }
   .sticky { gap: 6px; padding-top: 8px; padding-bottom: calc(8px + env(safe-area-inset-bottom)); }
   .sticky .go { font-size: 19px; line-height: 1.25; padding: 8px 10px; }
   .dial { grid-template-columns: minmax(0, 1fr) 50px 66px 50px; gap: 3px; }
+  .many { grid-template-columns: minmax(0, 1fr) 50px 44px 50px; }
 }

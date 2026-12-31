@@ -174,6 +174,9 @@ function applySize() {
 }
 app.addEventListener('click', e => {
   if (e.target.closest('.sound')) return setMuted(!muted);
+  const m = e.target.closest('[data-more]'), s = e.target.closest('[data-sore]');
+  if (m) return changeFlow(m.closest('.step').dataset.kind, +m.dataset.more);
+  if (s) return changeSore(s.dataset.sore);
   const b = e.target.closest('[data-size]');
   if (b) { size += +b.dataset.size; store.set('size', size); applySize(); }
 });
@@ -181,7 +184,7 @@ const backTo = hash => `<div class="head">${hash === null ? '' : `<a class="back
 
 /* small pictures: drawn only when they come on screen, and only one moves at a time, so lists stay light */
 const pic = key => `<svg data-pic="${key}" aria-hidden="true"></svg>`;
-const moveOf = key => { const [a, b, c] = key.split('/'); return a === 'ex' ? EX[b] : a === 'yoga' ? ASANA[b] : flowMoves(a, b)[+c || 0]; };
+const moveOf = key => { const [a, b] = key.split('/'); return a === 'ex' ? EX[b] : a === 'yoga' ? ASANA[b] : a === 'cheer' ? CHEER : flowMove(a, FLOW[a][b][FLOW[a].face]); };
 let watcher = null;
 function wakePictures() {
   if (watcher) watcher.disconnect();
@@ -216,9 +219,10 @@ function choose() {
     <a class="rename" href="#name">${who ? tr('नाम बदलें', 'Change name') : tr('अपना नाम लिखें', 'Add your name')}</a>`;
 }
 function gym() {
-  app.innerHTML = `${backTo('#')}<h1>${tr('आज किस हिस्से की कसरत करनी है?', 'What do you want to train today?')}</h1><div class="parts">${PARTS.map(([id]) => `<a class="part" href="#${id}">${body(id)}<b>${partName(id)}</b></a>`).join('')}</div>`;
+  app.innerHTML = `${backTo('#')}<h1>${tr('आज किस हिस्से की कसरत करनी है?', 'What do you want to train today?')}</h1><div class="parts">${PARTS.map(([id]) => `<a class="part" href="#${id}">${body(id)}<b>${partName(id)}</b></a>`).join('')}</div>${finishCard()}`;
 }
-const row = (href, key, name, note) => `<a class="row" href="${href}">${pic(key)}<div><b>${name}</b><span>${note}</span><i class="see">${ICON.play}${tr('देखें', 'Open')}</i></div></a>`;
+const TICK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path class="tick" d="M5 12.500l4.500 4.500L19 7.500"/></svg>';
+const row = (href, key, name, note, done) => `<a class="row" href="${href}">${pic(key)}${done ? `<strong class="did">${TICK}${tr('आज हो गया', 'Done today')}</strong>` : ''}<div><b>${name}</b><span>${note}</span><i class="see">${ICON.play}${tr('देखें', 'Open')}</i></div></a>`;
 const yogaTitle = id => tr(YOGA[id].title, window.EN?.yoga[id][0]);
 function yoga() {
   app.innerHTML = `${backTo('#')}<h1>${tr('आज कौन सा योग करना है?', 'Which yoga today?')}</h1><div class="rows">${Object.entries(YOGA).map(([id, s]) => row(`#yoga/${id}`, `yoga/${s.moves[id === 'morning' ? 0 : 1]}`, yogaTitle(id), `${tr(s.note, window.EN?.yoga[id][1])}, ${s.moves.length} ${tr('आसन', 'poses')}`)).join('')}</div>`;
@@ -227,17 +231,77 @@ function session(id) {
   const s = YOGA[id];
   app.innerHTML = `${backTo('#yoga')}<h1>${yogaTitle(id)}</h1>
     <a class="go guided" href="#yoga/${id}/1">${ICON.speaker}${tr('आवाज़ के साथ शुरू करें', 'Start with the voice')}</a><p class="tip">${tr('आवाज़ बताती रहेगी और आसन अपने आप बदलते रहेंगे।', 'The voice will guide you, and the poses will change by themselves.')}</p>
-    <div class="rows">${s.moves.map((m, i) => row(`#yoga/${id}/${i + 1}`, `yoga/${m}`, `${i + 1}. ${ASANA[m].name}`, (ASANA[m].aka ? ASANA[m].aka + '<br>' : '') + ASANA[m].count)).join('')}</div>`;
+    <div class="rows">${s.moves.map((m, i) => row(`#yoga/${id}/${i + 1}`, `yoga/${m}`, `${i + 1}. ${ASANA[m].name}`, (ASANA[m].aka ? ASANA[m].aka + '<br>' : '') + ASANA[m].count, isDone('yoga', m))).join('')}</div>${finishCard()}`;
 }
 
 let place = store.get('place') === 'h' ? 'h' : 'g', scrollToPick = false;
 const partName = part => tr(PARTS.find(p => p[0] === part)[1], window.EN?.parts[part]);
 const flowName = kind => tr(FLOW[kind].title, kind === 'warm' ? 'Warm-up' : 'Stretching');
-function stepCard(part, kind, n) {
-  const moves = flowMoves(kind, part).length, warm = kind === 'warm';
-  return `<section class="step"><h2><i>${n}</i>${warm ? tr('पहले वार्म-अप करें', 'Warm up first') : tr('आख़िर में स्ट्रेचिंग करें', 'Stretch at the end')}</h2>
-  <a class="duo" href="#${part}/${kind}/1">${pic(`${kind}/${part}`)}<span>${warm ? tr(`${moves} आसान हलचल, शरीर को तैयार करने के लिए`, `${moves} easy moves to get your body ready`) : tr(`${moves} आसान स्ट्रेच, शरीर को आराम देने के लिए`, `${moves} easy stretches to relax your body`)}</span><b class="go">${ICON.play}${warm ? tr('वार्म-अप शुरू करें', 'Start the warm-up') : tr('स्ट्रेचिंग शुरू करें', 'Start stretching')}</b></a></section>`;
+/* ---------- how many warm-ups and stretches he wants, and which parts are sore today ---------- */
+const readBook = key => { try { const b = JSON.parse(store.get(key)); return b && typeof b === 'object' && !Array.isArray(b) ? b : {}; } catch { return {}; } };
+const extras = readBook('more');             // { 'leg/warm': 2 }: two more than usual, remembered for each body part
+let soreBook = readBook('sore');             // { d: day, p: [parts] }: only counts on the day he said so
+const soreParts = () => soreBook.d === day() && Array.isArray(soreBook.p) ? PARTS.map(p => p[0]).filter(p => soreBook.p.includes(p)) : [];
+const flowItems = (kind, part, extra = extras[`${part}/${kind}`]) => flowKeys(kind, part, Math.max(0, Math.floor(+extra) || 0), soreParts());
+const extraNow = (kind, part) => flowItems(kind, part).filter(x => !x.sore).length - FLOW[kind].usual(part);
+const canAdd = (kind, part) => flowItems(kind, part, extraNow(kind, part) + 1).length > flowItems(kind, part).length;
+function addFlow(kind, part, by) { extras[`${part}/${kind}`] = Math.max(0, extraNow(kind, part) + by); store.set('more', JSON.stringify(extras)); }
+const hashPart = () => location.hash.slice(1).split('/')[0];
+function stepInside(part, kind) {
+  const items = flowItems(kind, part), n = items.length, warm = kind === 'warm', nameOf = x => flowMove(kind, x.key).name, done = items.every(x => isDone(kind, x.id));
+  return `<h2><i>${warm ? 1 : 3}</i>${warm ? tr('पहले वार्म-अप करें', 'Warm up first') : tr('आख़िर में स्ट्रेचिंग करें', 'Stretch at the end')}</h2>
+  <a class="duo" href="#${part}/${kind}/1">${pic(`${kind}/${part}`)}<span>${warm ? tr(`${n} आसान हलचल, शरीर को तैयार करने के लिए`, `${n} easy moves to get your body ready`) : tr(`${n} आसान स्ट्रेच, शरीर को आराम देने के लिए`, `${n} easy stretches to relax your body`)}</span>
+  <span class="which">${items.filter(x => !x.sore).map(nameOf).join(', ')}${items.filter(x => x.sore).map(x => `<b>+ ${tr(`${partName(x.sore)} के लिए`, `For your ${partName(x.sore).toLowerCase()}`)}: ${nameOf(x)}</b>`).join('')}</span><b class="go">${done ? TICK : ICON.play}${done ? tr('आज हो गया, फिर करें', 'Done today, do it again') : warm ? tr('वार्म-अप शुरू करें', 'Start the warm-up') : tr('स्ट्रेचिंग शुरू करें', 'Start stretching')}</b></a>
+  <div class="dial many"><span>${tr('कितने करने हैं?', 'How many?')}</span><button data-more="-1" aria-label="${tr('एक कम करें', 'One less')}"${extraNow(kind, part) > 0 ? '' : ' disabled'}>−</button><output>${n}</output><button data-more="1" aria-label="${tr('एक और जोड़ें', 'Add one more')}"${canAdd(kind, part) ? '' : ' disabled'}>+</button></div>`;
 }
+const stepCard = (part, kind) => `<section class="step" data-kind="${kind}">${stepInside(part, kind)}</section>`;
+function redraw(part) { cancelAnimationFrame(raf); app.querySelectorAll('.step[data-kind]').forEach(el => el.innerHTML = stepInside(part, el.dataset.kind)); wakePictures(); }
+function changeFlow(kind, by) {
+  addFlow(kind, hashPart(), by); redraw(hashPart());
+  const box = app.querySelector(`.step[data-kind=${kind}] .many`), b = box.querySelector(`[data-more="${by}"]`); pop(box.querySelector('output')); (b.disabled ? box.querySelector('button:not(:disabled)') : b)?.focus({ preventScroll: true });
+}
+function soreInside(part) {
+  const now = soreParts();
+  return `<summary>${now.length ? `${tr('आज दुख रहा है', 'Sore today')}: <b>${now.map(partName).join(', ')}</b>` : tr('कोई हिस्सा दुख रहा है? यहाँ चुनें', 'Is any body part sore? Choose it here')}</summary>
+    <p class="tip">${tr('उस हिस्से का एक हल्का वार्म-अप और एक स्ट्रेच जुड़ जाएगा।', 'One light warm-up and one stretch for that part will be added.')}</p>
+    <div class="chips">${PARTS.map(([id]) => `<button data-sore="${id}" aria-pressed="${now.includes(id)}">${partName(id)}</button>`).join('')}</div>
+    ${now.includes(part) ? `<p class="care">${tr(`${partName(part)} में दर्द है, तो आज किसी दूसरे हिस्से की कसरत करें, या बहुत हल्का वज़न लें।`, `Sore ${partName(part).toLowerCase()} today? Train another body part, or use a very light weight.`)}</p>` : ''}
+    <p class="tip">${tr('तेज़ दर्द या सूजन हो तो कसरत न करें, डॉक्टर को दिखाएँ।', 'If the pain is sharp or there is swelling, don\'t exercise. See a doctor.')}</p>`;
+}
+function changeSore(id) {
+  const now = soreParts(), part = hashPart(), box = app.querySelector('.sore');
+  soreBook = { d: day(), p: now.includes(id) ? now.filter(p => p !== id) : [...now, id] }; store.set('sore', JSON.stringify(soreBook));
+  box.innerHTML = soreInside(part); redraw(part); box.querySelector(`[data-sore=${id}]`).focus({ preventScroll: true });
+}
+
+/* ---------- what he did: { day: { ex: [ids], warm, cool, yoga } }, only on this phone. Opening a move once counts as doing it ---------- */
+const did = readBook('done');
+const moveBy = (kind, id) => kind === 'ex' ? EX[id] : kind === 'yoga' ? ASANA[id] : FLOW[kind].moves[id] || ASANA[id];
+const doneOn = (d, kind) => { const l = did[d]?.[kind]; return Array.isArray(l) ? l.filter(id => typeof id === 'string' && moveBy(kind, id)?.name) : []; };
+const isDone = (kind, id) => doneOn(day(), kind).includes(id);
+const KINDS = ['warm', 'ex', 'yoga', 'cool'], anyOn = d => KINDS.some(k => doneOn(d, k).length);
+function mark(kind, id) {
+  const d = day(), now = doneOn(d, kind); if (now.includes(id)) return;
+  did[d] = { ...Object.fromEntries(KINDS.map(k => [k, doneOn(d, k)])), [kind]: [...now, id] };
+  Object.keys(did).sort().slice(0, -60).forEach(k => delete did[k]); store.set('done', JSON.stringify(did));
+}
+const countName = (kind, n) => ({ ex: tr('कसरत', n === 1 ? 'exercise' : 'exercises'), warm: tr('वार्म-अप', n === 1 ? 'warm-up' : 'warm-ups'), cool: tr('स्ट्रेच', n === 1 ? 'stretch' : 'stretches'), yoga: tr('आसन', n === 1 ? 'yoga pose' : 'yoga poses') })[kind];
+const sumUp = () => KINDS.map(k => [k, doneOn(day(), k).length]).filter(x => x[1]);
+/* shown once something is done today */
+const finishCard = () => anyOn(day()) ? `<section class="step finish"><h2>${tr('आज के लिए बस?', 'Finished for today?')}</h2><p class="tip">${tr('आज अब तक', 'So far today')}: ${sumUp().map(([k, n]) => `${n} ${countName(k, n)}`).join(', ')}</p><a class="go" href="#done">${TICK}${tr('हाँ, आज का पूरा हुआ', 'Yes, I am done')}</a></section>` : '';
+/* the celebration: what he did today, and on how many of the last seven days */
+function celebrate() {
+  const week = [6, 5, 4, 3, 2, 1, 0].map(n => [day(n), n]), days = week.filter(([d]) => anyOn(d)).length, name = who ? esc(who) : '', bits = ['#ffc53d', '#e4572e', '#2a9d8f', '#1f56c9', '#8e5bd0'];
+  app.innerHTML = `${backTo('#')}<div class="cheer" aria-hidden="true">${pic('cheer')}${Array.from({ length: 30 }, (_, i) => `<i style="left:${(i * 37 + 5) % 100}%;background:${bits[i % 5]};--wait:${((i * 0.19) % 1.6).toFixed(2)}s;--turn:${i % 2 ? 540 : -460}deg;--drift:${(i * 23) % 60 - 30}px"></i>`).join('')}</div>
+    <h1 class="proud">${tr(`शाबाश${name ? ' ' + name : ''}!`, `Well done${name ? ', ' + name : ''}!`)}</h1><p class="proud">${proud()}</p>
+    <div class="sums">${sumUp().map(([k, n]) => `<p><b>${n}</b>${countName(k, n)}</p>`).join('')}</div>
+    <section class="week"><h2>${tr(`पिछले 7 दिन में ${days} दिन`, `${days} of the last 7 days`)}</h2><ol>${week.map(([d, n]) => `<li class="${anyOn(d) ? 'on' : ''}${n ? '' : ' today'}"><i>${anyOn(d) ? TICK : ''}</i>${new Date(d + 'T12:00').toLocaleDateString(tr('hi-IN', 'en-IN'), { weekday: 'short' })}</li>`).join('')}</ol></section>
+    <section class="week"><h2>${tr('आज आपने यह किया', 'What you did today')}</h2><ul>${sumUp().flatMap(([k]) => doneOn(day(), k).map(id => `<li>${TICK}<span>${moveBy(k, id).name}</span>${k === 'ex' && entries(id).at(-1)?.d === day() ? `<b>${amount(id, entries(id).at(-1))}</b>` : ''}</li>`)).join('')}</ul></section>
+    <a class="go home" href="#">${tr('पहली स्क्रीन पर जाएँ', 'Go to the first screen')}</a>`;
+  const now = run; setTimeout(() => { if (run === now && app.querySelector('.cheer')) { buzz(); quick(`${tr(`शाबाश${who ? ' ' + who : ''}!`, `Well done${who ? ', ' + who : ''}!`)} ${proud()}`); } }, 350);
+}
+const proud = () => tr('आज का काम पूरा हुआ। अपने ऊपर गर्व कीजिए।', 'You finished today\'s workout. Be proud of yourself.');
+
 /* ---------- weight and sets log: { exercise: [{ d: 'YYYY-MM-DD', w: kilos, s: sets }, ...] }, newest last, only on this phone ---------- */
 let book = {}, bookSafe = true;
 try { const b = JSON.parse(store.get('log')); if (b && typeof b === 'object' && !Array.isArray(b)) book = b; } catch {}
@@ -248,6 +312,7 @@ const amount = (id, e) => [e.w ? `${e.w} ${tr('किलो', 'kg')}` : EX[id].l
 const lastNote = id => { const e = entries(id).at(-1); return e ? `<small class="was">${dayName(e.d)}: ${amount(id, e)}</small>` : ''; };
 function keep(id, list) { if (list.length) book[id] = list.slice(-60); else delete book[id]; bookSafe = store.set('log', JSON.stringify(book)); }
 const WEIGH = { pin: ['मशीन का वज़न', 'Machine weight', 2.5], light: ['एक डम्बल का वज़न', 'Weight of one dumbbell', .5], gym: ['एक डम्बल का वज़न', 'Weight of one dumbbell', .5], bar: ['रॉड और प्लेट का वज़न', 'Bar and plates together', 2.5], plate: ['लगाई हुई प्लेट', 'Plates added', 2.5] };
+const setsDone = {};                         // sets finished with the voice since the app was opened
 const draft = {};                            // numbers changed but not saved yet, so moving around never loses them
 /* a number as typed: comma for a point, or Hindi digits, are fine too */
 const readNumber = text => parseFloat(text.replace(/[०-९]/g, c => c.charCodeAt(0) - 0x966).replace(',', '.'));
@@ -257,17 +322,17 @@ const logCard = id => {
 };
 function runLog(id) {
   const box = app.querySelector('.log'), $ = q => box.querySelector(q), step = { w: (WEIGH[EX[id].load] || [])[2], s: 1 }, most = { w: 500, s: 20 }, least = { w: 0, s: 1 };
-  const all = entries(id), today = () => entries(id).find(e => e.d === day()), base = () => { const e = entries(id).at(-1); return { w: e ? e.w : 0, s: today()?.s || EX[id].plan.sets }; };
+  const all = entries(id), today = () => entries(id).find(e => e.d === day()), base = () => { const e = entries(id).at(-1); return { w: e ? e.w : 0, s: Math.max(today()?.s || 0, setsDone[id] || 0) || EX[id].plan.sets }; };
   const now = draft[id] ? { ...draft[id] } : base(), save = $('.save');
   const fill = () => box.querySelectorAll('.dial').forEach(l => { const k = l.dataset.key; l.querySelector('input').value = now[k]; l.querySelector('[data-step="-1"]').disabled = now[k] <= least[k]; });
-  const face = done => { save.classList.toggle('ok', !!done); save.innerHTML = done ? `<svg viewBox="0 0 24 24" aria-hidden="true"><path class="tick" d="M5 12.500l4.500 4.500L19 7.500"/></svg>${tr('लिख लिया', 'Saved')}` : today() ? tr('बदलाव लिख लें', 'Save the change') : tr('लिख लें', 'Save'); };
+  const face = done => { save.classList.toggle('ok', !!done); save.innerHTML = done ? `${TICK}${tr('लिख लिया', 'Saved')}` : today() ? tr('बदलाव लिख लें', 'Save the change') : tr('लिख लें', 'Save'); };
   const tell = () => {
     const list = entries(id), e = list.at(-1);
     $('.last').innerHTML = !bookSafe ? tr('इस फ़ोन में लिखकर रखना बंद है, इसलिए यह ऐप बंद करने पर मिट जाएगा।', 'This phone does not allow saving, so this will be lost when the app is closed.') : e ? `${e.d === day() ? '' : tr('पिछली बार, ', 'Last time, ')}${dayName(e.d)}: <b>${amount(id, e)}</b>` : tr('कसरत के बाद यहाँ लिख लें। अगली बार यही दिखेगा।', 'Write it here after the exercise. You will see it next time.');
     $('.undo').hidden = !today(); $('.past').hidden = list.length < 2;
     $('.past ul').innerHTML = list.slice(-8).reverse().map(x => `<li><span>${dayName(x.d)}</span><b>${amount(id, x)}</b></li>`).join('');
   };
-  const set = (k, v) => { now[k] = Math.min(most[k], Math.max(least[k], Math.round(v * 100) / 100)); if (k === 's') now.s = Math.round(now.s); draft[id] = { ...now }; fill(); face(); };
+  const set = (k, v) => { now[k] = Math.min(most[k], Math.max(least[k], Math.round(v * 100) / 100)); if (k === 's') { now.s = Math.round(now.s); now.typed = true; } draft[id] = { ...now }; fill(); face(); };
   box.querySelectorAll('.dial').forEach(l => {
     const k = l.dataset.key, input = l.querySelector('input');
     input.onfocus = () => input.select(); input.onchange = () => { const v = readNumber(input.value); set(k, isNaN(v) ? now[k] : v); }; input.onkeydown = e => { if (e.key === 'Enter') input.blur(); };
@@ -280,20 +345,23 @@ function runLog(id) {
   });
   save.onclick = () => {
     if (document.activeElement?.matches?.('.dial input')) document.activeElement.blur();
-    keep(id, [...entries(id).filter(e => e.d !== day()), { d: day(), w: now.w, s: now.s }]); delete draft[id]; tell(); fill(); face(bookSafe); if (navigator.vibrate) navigator.vibrate(40);
+    keep(id, [...entries(id).filter(e => e.d !== day()), { d: day(), w: now.w, s: now.s }]); setsDone[id] = now.s; delete draft[id]; delete now.typed; tell(); fill(); face(bookSafe); if (navigator.vibrate) navigator.vibrate(40);
   };
-  $('.undo').onclick = () => { keep(id, entries(id).filter(e => e.d !== day())); delete draft[id]; Object.assign(now, base()); tell(); fill(); face(); };
-  tell(); fill(); face(!!today() && !draft[id]);
+  $('.undo').onclick = () => { keep(id, entries(id).filter(e => e.d !== day())); delete draft[id]; delete setsDone[id]; Object.assign(now, base()); tell(); fill(); face(); };
+  /* a set was just finished with the voice */
+  countSet = () => { const n = setsDone[id] = Math.min(20, (setsDone[id] ?? today()?.s ?? 0) + 1); now.s = now.typed ? Math.max(now.s, n) : n; if (draft[id]) draft[id] = { ...now }; fill(); face(); };
+  tell(); fill(); face(!!today() && !draft[id] && today().s === now.s);
 }
+let countSet = null;
 /* after the last set: bring the log into view */
 function askLog() { const box = app.querySelector('.log'); if (!box) return; box.scrollIntoView({ block: 'center', behavior: calm.matches ? 'auto' : 'smooth' }); box.classList.add('look'); }
 
-const choices = part => lineup(part).map(id => row(`#${part}/${id}`, `ex/${id}`, EX[id].name, EX[id].count + (EX[id].hard ? `<em>${tr('मुश्किल', 'Hard')}</em>` : '') + lastNote(id))).join('');
+const choices = part => lineup(part).map(id => row(`#${part}/${id}`, `ex/${id}`, EX[id].name, EX[id].count + (EX[id].hard ? `<em>${tr('मुश्किल', 'Hard')}</em>` : '') + lastNote(id), isDone('ex', id))).join('');
 function list(part) {
-  app.innerHTML = `${backTo('#gym')}<h1>${tr(`${partName(part)} की कसरत`, `${partName(part).replace(/s$/, '')} exercises`)}</h1>${stepCard(part, 'warm', 1)}
+  app.innerHTML = `${backTo('#gym')}<h1>${tr(`${partName(part)} की कसरत`, `${partName(part).replace(/s$/, '')} exercises`)}</h1><details class="sore"${soreParts().includes(part) ? ' open' : ''}>${soreInside(part)}</details>${stepCard(part, 'warm')}
     <section class="step" id="pick"><h2><i>2</i>${tr('अब कसरत चुनें', 'Now choose an exercise')}</h2><p class="tip">${tr('शुरू में 2 या 3 कसरत काफ़ी हैं।', '2 or 3 exercises are enough to begin with.')}</p>
     <div class="switch place" data-on="${place === 'g' ? 0 : 1}"><button data-p="g" aria-pressed="${place === 'g'}">${tr('जिम में', 'At the gym')}</button><button data-p="h" aria-pressed="${place === 'h'}">${tr('घर पर', 'At home')}</button></div>
-    <div class="rows">${choices(part)}</div></section>${stepCard(part, 'cool', 3)}`;
+    <div class="rows">${choices(part)}</div></section>${stepCard(part, 'cool')}${finishCard()}`;
   app.querySelectorAll('.place button').forEach(b => b.onclick = () => {
     if (place === b.dataset.p) return;
     place = b.dataset.p; store.set('place', place); b.parentNode.dataset.on = place === 'g' ? 0 : 1;
@@ -317,7 +385,7 @@ function explain(ex) {
 /* one move on its own screen: exercise, warm-up, stretch or asana */
 const loadOf = ex => tr(LOAD, window.EN?.load)[ex.load], safety = () => tr(SAFE, window.EN?.safe);
 let stage = null;                            // the picture the narrator controls
-function show(ex, { back, top = '', bottom = '', log = '', rest = false, guided = false, finish, after }) {
+function show(ex, { back, top = '', bottom = '', log = '', rest = false, guided = false, finish, id }) {
   app.innerHTML = `${backTo(back)}${top}
     <h1 class="name">${ex.name}</h1><p class="meta">${ex.aka ? `${ex.aka}<br>` : ''}<b>${ex.count}</b>${explain(ex) ? `<br>${explain(ex)}` : ''}${ex.need ? `<br>${tr('ज़रूरत', 'You need')}: ${ex.need}` : ''}${ex.label && !(ex.name + ex.need).toLowerCase().includes(ex.label.toLowerCase()) ? `<br>${tr('मशीन पर लिखा नाम', 'Name on the machine')}: <span lang="en">${ex.label}</span>` : ''}</p>
     ${ex.care ? `<p class="care"><b>${tr('ध्यान दें', 'Take care')}</b>${ex.care}</p>` : ''}
@@ -355,30 +423,44 @@ function show(ex, { back, top = '', bottom = '', log = '', rest = false, guided 
   $('.coach').onclick = () => {
     if (mode) return hush();
     if ($('video')) pickView(false);
-    begin(); coach(ex, { flow: !rest, finish, after }); paint();
-    $('.stage').scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' });
+    go(false);
   };
+  const go = extra => { begin(); coach(ex, { flow: !rest, finish, id, extra }); paint(); $('.stage').scrollIntoView({ block: 'start', behavior: calm.matches ? 'auto' : 'smooth' }); };
+  offer(null); if ($('.again')) $('.again').onclick = () => offered === 'rest' ? $('.skip').onclick() : go(true);
   if (rest) { restIdle(); $('.rest button').onclick = () => restTimer ? restStop() : restStart(); }
   if (guided) $('.coach').onclick();
 }
 /* previous and next, always in reach at the bottom */
-const steer = (prev, next, text, kind = '') => `<nav class="sticky">${prev ? `<a class="go prev" href="${prev}">${tr('पिछला', 'Previous')}</a>` : ''}<a class="go next ${kind}" href="${next}">${text}</a></nav>`;
+const steer = (prev, next, text, kind = '', more = '') => `<nav class="sticky">${prev ? `<a class="go prev" href="${prev}">${tr('पिछला', 'Previous')}</a>` : ''}<a class="go next ${kind}" href="${next}">${text}</a>${more}</nav>`;
+/* after every set the bottom of the screen asks: one more set of this, or another exercise?
+   'rest': the next planned set starts by itself if he presses nothing. 'end': all sets are done, nothing happens until he chooses */
+let offered = null;
+function offer(state) {
+  offered = state; const nav = app.querySelector('.sticky'); if (!nav || !nav.querySelector('.again')) return;
+  nav.classList.toggle('choosing', !!state);
+  nav.querySelector('.ask2').textContent = state === 'end' ? tr('अब क्या करना है?', 'What next?') : tr('कुछ न दबाएँ, तो आराम के बाद अगला सेट अपने आप शुरू होगा।', 'Press nothing and the next set starts by itself after the rest.');
+}
 const lineup = (part, all) => Object.keys(EX).filter(id => EX[id].part === part && (all || EX[id].at.includes(place))).sort((a, b) => !!EX[a].hard - !!EX[b].hard);
 function exercise(part, id) {
   const ids = lineup(part, !EX[id].at.includes(place)), i = ids.indexOf(id), next = ids[i + 1], cool = `#${part}/cool/1`;
-  const write = EX[id].load ? tr('आज का वज़न और सेट नीचे लिख लें।', 'Write down today\'s weight and sets below.') : tr('आज के सेट नीचे लिख लें।', 'Write down today\'s sets below.');
-  show(EX[id], { back: '#' + part, rest: true, guided, log: logCard(id), after: askLog, finish: next ? tr(`सभी सेट पूरे हुए। ${write} फिर अगली कसरत करें, या स्ट्रेचिंग करें।`, `All sets done. ${write} Then do the next exercise, or stretch.`) : tr(`सभी सेट पूरे हुए। ${write} फिर स्ट्रेचिंग करें।`, `All sets done. ${write} Then stretch.`),
-    bottom: `${next ? `<div class="after"><p>${tr('आज की कसरत पूरी हो गई?', 'Finished for today?')}</p><a class="go calm" href="${cool}">${ICON.play}${tr('अब स्ट्रेचिंग करें', 'Stretch now')}</a></div>` : ''}${steer(i ? `#${part}/${ids[i - 1]}` : '', next ? `#${part}/${next}` : cool, next ? `${tr('अगला', 'Next')}: ${EX[next].name}` : tr('अब स्ट्रेचिंग करें', 'Stretch now'))}` });
+  const write = EX[id].load ? tr('आज का वज़न और सेट भी लिख लें।', 'Also write down today\'s weight and sets.') : tr('आज के सेट भी लिख लें।', 'Also write down today\'s sets.');
+  mark('ex', id);
+  show(EX[id], { back: '#' + part, rest: true, guided, id, log: logCard(id), finish: async extra => {
+    win(); offer('end'); await say(`${extra ? tr('यह सेट पूरा हुआ।', 'Set done.') : tr('सभी सेट पूरे हुए।', 'All sets done.')} ${tr('अब एक और सेट करें, या दूसरी कसरत करें।', 'Do one more set, or go to another exercise.')} ${write}`); hush(); offer('end'); askLog(); },
+    bottom: `${next ? `<div class="after"><p>${tr('आज की कसरत पूरी हो गई?', 'Finished for today?')}</p><a class="go calm" href="${cool}">${ICON.play}${tr('अब स्ट्रेचिंग करें', 'Stretch now')}</a></div>` : ''}${steer(i ? `#${part}/${ids[i - 1]}` : '', next ? `#${part}/${next}` : cool, next ? `${tr('अगला', 'Next')}: ${EX[next].name}` : tr('अब स्ट्रेचिंग करें', 'Stretch now'), '',
+      `<p class="ask2"></p><button class="go again">${tr('एक और सेट करें', 'Do one more set')}</button><a class="go calm other${next ? '' : ' done'}" href="#${part}${next ? '/' + next : ''}">${next ? tr('अगली कसरत करें', 'Next exercise') : tr('दूसरी कसरत चुनें', 'Choose another exercise')}</a>`)}` });
   runLog(id);
 }
 
 /* warm-up, stretching or a yoga session: one move after another. base is the address without the number */
 let guided = false;                          // true when the next screen should start speaking by itself
-function flow({ base, title, moves, back, end, kind, finish }, n) {
-  const last = n === moves.length, prev = n > 1 ? `#${base}/${n - 1}` : '';
-  show(moves[n - 1], { back, guided, bottom: last ? steer(prev, kind === 'done' ? back : '#', end, kind) : steer(prev, `#${base}/${n + 1}`, `${tr('अगला', 'Next')}: ${moves[n].name}`),
+function flow({ base, title, items, back, end, kind, finish }, n) {
+  const last = n === items.length, prev = n > 1 ? `#${base}/${n - 1}` : '', [part, type] = base.split('/'), { move, id, sore } = items[n - 1], as = part === 'yoga' ? 'yoga' : type;
+  const again = last && as !== 'yoga' && canAdd(as, part) ? `<div class="after"><p>${tr('थोड़ा और करना है?', 'Want to do a little more?')}</p><a class="go calm onemore" href="#${base}/${n + 1}">+ ${as === 'warm' ? tr('एक और वार्म-अप करें', 'One more warm-up') : tr('एक और स्ट्रेच करें', 'One more stretch')}</a></div>` : '';
+  mark(as, id);
+  show(move, { back, guided, bottom: again + (last ? steer(prev, kind === 'done' ? back : '#done', end, kind) : steer(prev, `#${base}/${n + 1}`, `${tr('अगला', 'Next')}: ${items[n].move.name}`)),
     finish: last ? finish : async () => { await say(tr('यह पूरा हुआ। अब अगला।', 'That one is done. Now the next one.')); app.querySelector('.next').click(); },
-    top: `<p class="count"><b>${title}</b><span>${tr(`${moves.length} में से ${n}`, `${n} of ${moves.length}`)}</span></p><div class="dots" aria-hidden="true">${moves.map((_, i) => `<i${i < n ? ` class="on${i === n - 1 ? ' new' : ''}"` : ''}></i>`).join('')}</div>` });
+    top: `<p class="count"><b>${title}</b><span>${tr(`${items.length} में से ${n}`, `${n} of ${items.length}`)}</span></p><div class="dots" aria-hidden="true">${items.map((_, i) => `<i${i < n ? ` class="on${i === n - 1 ? ' new' : ''}"` : ''}></i>`).join('')}</div>${sore ? `<p class="tip">${tr(`${partName(sore)} में दर्द के लिए जोड़ा गया`, `Added for your sore ${partName(sore).toLowerCase()}`)}</p>` : ''}` });
 }
 
 /* ---------- 30 second rest between sets, started by hand ---------- */
@@ -474,6 +556,7 @@ function win() {
   el.hidden = false; setTimeout(() => el.hidden = true, 2600);
 }
 function hush() {
+  if (mode) offer(null);
   run++; mode = null; teaching = hurry = false; if (synth) synth.cancel();
   app.querySelectorAll('.now').forEach(l => l.classList.remove('now'));
   if (stage) { stage.loop(); if (stage.paint) stage.paint(); }
@@ -481,7 +564,7 @@ function hush() {
   tally(); skippable(false); labels(); voiceNote();
 }
 function begin() {
-  hush(); restStop(); mode = 'coach'; stage.take(); labels();
+  hush(); restStop(); offer(null); mode = 'coach'; stage.take(); labels();
   voiceNote();
 }
 function voiceNote() {
@@ -535,20 +618,20 @@ async function lesson(ex, flow) {
 }
 /* "start now": shown during a countdown or a rest, for when he is ready sooner */
 function skippable(on) { const b = app.querySelector('.skip'); if (b) b.hidden = !on; }
-async function pauseFor(secs, tick) { skippable(true); await stage.wait(secs * 1000, tick); skippable(false); }
-const ready = secs => pauseFor(secs, left => { tally(left || 1, tr('सेकंड में शुरू', 'seconds to start'), (left - 1) / secs, 'time'); if (left && left < 4) quick(num(left)); });
+const ready = async secs => { skippable(true); await stage.wait(secs * 1000, left => { tally(left || 1, tr('सेकंड में शुरू', 'seconds to start'), (left - 1) / secs, 'time'); if (left && left < 4) quick(num(left)); }); skippable(false); };
 /* "do it with me": explains it, then counts every repetition, set, hold and rest */
-async function coach(ex, { flow, finish, after }) {
+async function coach(ex, { flow, finish, id, extra }) {
   const P = ex.plan, S = stage, speed = ex.speed || 1, [UP, STAY, DOWN] = ex.tempo || [1800 / speed, ex.hold ?? 700, 2400 / speed];
   const move = (t, ms, text) => together(S.to(t, text ? Math.max(ms, Math.min(guess(text), 5200)) : ms), text && say(text));
-  const skipped = await lesson(ex, flow);
+  const skipped = !extra && await lesson(ex, flow), from = extra ? (setsDone[id] || P.sets) + 1 : 1, to = extra ? from : P.sets;
   S.see = { arrow: false };
-  if (skipped) await ready(3);
+  if (extra) { say(tr('एक और सेट। तैयार हो जाएँ।', 'One more set. Get ready.')); await S.to(0, 500); await ready(5); }
+  else if (skipped) await ready(3);
   else if (flow) { await say(tr('अब साथ में करें।', 'Now do it with me.')); await ready(4); }
   else { say(tr('अब साथ में करेंगे। अपनी जगह पर आ जाएँ। 15 सेकंड में शुरू करेंगे।', 'Now do it with me. Get into position. We start in 15 seconds.')); await ready(15); }
   S.see = {};
-  for (let set = 1; set <= P.sets; set++) {
-    const ofSet = P.sets > 1 ? `, ${tr('सेट', 'set')} ${set}/${P.sets}` : '';
+  for (let set = from; set <= to; set++) {
+    const ofSet = extra ? `, ${tr('सेट', 'set')} ${set}` : P.sets > 1 ? `, ${tr('सेट', 'set')} ${set}/${P.sets}` : '';
     for (let side = 0; side < P.sides; side++) {
       S.now.turn = P.flips ? side : 0;
       if (side) { say({ arm: tr('अब दूसरे हाथ से करें।', 'Now the other arm.'), leg: tr('अब दूसरे पैर से करें।', 'Now the other leg.'), side: tr('अब दूसरी तरफ़ से करें।', 'Now the other side.') }[P.side]); await ready(6); }
@@ -575,15 +658,17 @@ async function coach(ex, { flow, finish, after }) {
         await S.wait(300);
       }
     }
-    if (set < P.sets) {
-      buzz(); S.see = { arrow: false }; say(tr(`सेट पूरा हुआ। ${REST} सेकंड आराम करें। नाक से गहरी साँस लें, मुँह से धीरे-धीरे छोड़ें।`, `Set done. Rest for ${REST} seconds. Breathe in deeply through your nose and out slowly through your mouth.`));
-      await pauseFor(REST, left => { tally(left || 1, tr('सेकंड आराम', 'seconds of rest'), (left - 1) / REST, 'rest'); if (left === 4) quick(tr('तैयार हो जाएँ।', 'Get ready.')); });
+    if (id) countSet();
+    if (set < to) {
+      buzz(); if (id) offer('rest'); S.see = { arrow: false }; say(tr(`सेट पूरा हुआ। ${REST} सेकंड आराम करें और गहरी साँस लें।`, `Set done. Rest for ${REST} seconds and breathe deeply.`)).then(() => { if (id && set === 1 && offered === 'rest') say(tr('चाहें तो दूसरी कसरत पर भी जा सकते हैं।', 'Or go to another exercise if you like.')); });
+      await S.wait(REST * 1000, left => { tally(left || 1, tr('सेकंड आराम', 'seconds of rest'), (left - 1) / REST, 'rest'); if (left === 4) quick(tr('तैयार हो जाएँ।', 'Get ready.')); });
+      offer(null);
       await S.wait(150); buzz(); S.see = {}; await say(tr(`${['', 'दूसरा', 'तीसरा', 'चौथा'][set]} सेट।`, `${['', 'Second', 'Third', 'Fourth'][set]} set.`));
     }
   }
   tally(); buzz();
-  if (typeof finish === 'function') return finish();
-  win(); await say(finish); hush(); if (after) after();
+  if (typeof finish === 'function') return finish(extra);
+  win(); await say(finish); hush();
 }
 
 /* ---------- keep the screen on while an exercise is open ---------- */
@@ -602,16 +687,21 @@ document.addEventListener('visibilitychange', () => {
 });
 
 /* ---------- moving between screens; the phone's own back button works too ---------- */
+/* the last stretch or asana leads to the celebration */
+const toDone = text => async () => { win(); await say(text); app.querySelector('.next').click(); };
 let way = 'fade';                            // how the next screen comes in: 'on' deeper, 'off' back, 'fade' in place
+let homing = false;                          // on the way to the first screen, also when the app was opened from a link to another one
 function route() {
+  if (homing) { homing = false; if (location.hash.length > 1) history.replaceState({ depth: 0 }, '', '#'); }
   app.dataset.way = way; way = 'off';        // the phone's own back button comes here without a click
   cancelAnimationFrame(raf); restStop(); hush(); stage = null; if (watcher) watcher.disconnect();
   const [a, b = '', c] = location.hash.slice(1).split('/'), part = PARTS.some(p => p[0] === a), has = (o, k) => Object.hasOwn(o, k), nth = m => Math.min(Math.max(1, Math.floor(+c) || 1), m.length);
   if (who === null) welcome();
   else if (a === 'name') askName();
-  else if (a === 'yoga' && has(YOGA, b) && c) { const moves = YOGA[b].moves.map(m => ASANA[m]); flow({ base: `yoga/${b}`, title: yogaTitle(b), moves, back: `#yoga/${b}`, end: tr('योग पूरा हुआ', 'Yoga done'), kind: 'home', finish: tr('योग पूरा हुआ। अब थोड़ी देर आराम से बैठें।', 'Yoga done. Now sit and relax for a while.') }, nth(moves)); }
+  else if (a === 'done' && anyOn(day())) celebrate();
+  else if (a === 'yoga' && has(YOGA, b) && c) { const items = YOGA[b].moves.map(id => ({ id, move: ASANA[id] })); flow({ base: `yoga/${b}`, title: yogaTitle(b), items, back: `#yoga/${b}`, end: tr('योग पूरा हुआ', 'Yoga done'), kind: '', finish: toDone(tr('योग पूरा हुआ।', 'Yoga done.')) }, nth(items)); }
   else if (a === 'yoga') has(YOGA, b) ? session(b) : yoga();
-  else if (part && has(FLOW, b)) { const moves = flowMoves(b, a), warm = b === 'warm'; flow({ base: `${a}/${b}`, title: flowName(b), moves, back: `#${a}`, end: warm ? tr('अब कसरत चुनें', 'Now choose an exercise') : tr('पूरा हुआ', 'Done'), kind: warm ? 'done' : 'home', finish: warm ? tr('वार्म-अप पूरा हुआ। अब कसरत चुनें।', 'Warm-up done. Now choose an exercise.') : tr('स्ट्रेचिंग पूरी हुई।', 'Stretching done.') }, nth(moves)); }
+  else if (part && has(FLOW, b)) { const items = flowItems(b, a).map(x => ({ ...x, move: flowMove(b, x.key) })), warm = b === 'warm'; flow({ base: `${a}/${b}`, title: flowName(b), items, back: `#${a}`, end: warm ? tr('अब कसरत चुनें', 'Now choose an exercise') : tr('आज का पूरा हुआ', 'Done for today'), kind: warm ? 'done' : '', finish: warm ? tr('वार्म-अप पूरा हुआ। अब कसरत चुनें।', 'Warm-up done. Now choose an exercise.') : toDone(tr('स्ट्रेचिंग पूरी हुई।', 'Stretching done.')) }, nth(items)); }
   else if (part && has(EX, b) && EX[b].part === a) exercise(a, b);
   else if (part) list(a); else if (a === 'gym') gym(); else choose();
   guided = false; applySize(); wakePictures(); stayAwake(!!stage);
@@ -625,11 +715,12 @@ addEventListener('click', e => {
   const depth = history.state?.depth || 0, is = c => a.classList.contains(c);
   scrollToPick = is('done'); way = is('back') || is('done') || is('home') || is('prev') ? 'off' : 'on';
   if ((is('back') || is('done')) && depth) return history.back();
-  if (is('home') && depth) return history.go(-depth);
+  if (is('home') && depth) { homing = true; return history.go(-depth); }
+  if (is('onemore')) { const [p, k] = a.getAttribute('href').slice(1).split('/'); addFlow(k, p, 1); }
   /* opening a move starts "do it with me" by itself, unless the sound was turned off at the top; one that is already running goes on */
   guided = isMove(a.getAttribute('href')) && (!muted || !!mode || is('guided'));
   /* moving to the next move replaces this one, so "back" always returns to the list */
-  const same = is('back') || is('next') || is('prev');
+  const same = is('back') || is('next') || is('prev') || is('other') || is('onemore');
   history[same ? 'replaceState' : 'pushState']({ depth: same ? depth : depth + 1 }, '', a.getAttribute('href'));
   scrollTo(0, 0); route();
 });

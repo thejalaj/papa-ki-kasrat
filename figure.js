@@ -145,6 +145,7 @@ function person(p, muscle, effort, spine) {
   out.push(arm(near, sh, false, p.weight, p.palm));
   if (muscle === 'back') out.push(flesh(hip, sh, .34, .88, -(9 + bend * .8), 13));
   if (muscle === 'shoulder') out.push(flesh(sh, near[0], -.12, .42, 0, 16));
+  if (muscle === 'fore') out.push(flesh(near[0], near[1], .08, .7, 1, 9));
   if (muscle === 'biceps') out.push(flesh(sh, near[0], .3, .88, -3, 11));
   if (muscle === 'triceps') out.push(flesh(sh, near[0], .3, .9, 3, 11));
   if (spine) { const a = rise(hip, p.torso, -4), z = rise(sh, look, 60), d = `M${f(a[0])} ${f(a[1])}L${f(sh[0])} ${f(sh[1])}L${f(z[0])} ${f(z[1])}`;
