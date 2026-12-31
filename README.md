@@ -8,7 +8,7 @@ Plain HTML, CSS and JavaScript with no build step. Works offline after the first
 - `yoga.js`: asanas and yoga sessions.
 - `english.js`: the English words for every move, loaded only in English. Button and voice text is in `app.js` as `tr('Hindi', 'English')`.
 - `figure.js`: draws the person, the gym machines and the direction arrows.
-- `app.js`: screens, language, name (kept only on the phone), read-aloud, rest timer and navigation.
+- `app.js`: screens, language, name and the weight and sets log (all kept only on the phone), choosing the most natural voice the phone has, read-aloud, rest timer and navigation.
 - `sw.js`: offline copy. Change `VERSION` on every update so phones pick it up.
 
 Feedback goes to a one-question Google Form; its address is `FEEDBACK` in `app.js`.
