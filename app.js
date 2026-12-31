@@ -85,18 +85,84 @@ const ICON = {
   mute: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9v6h4l6 5V4L7 9z"/><path d="M16 9l6 6M22 9l-6 6" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>',
   stop: '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v14H5z"/></svg>' };
 const store = { get: k => { try { return localStorage.getItem(k); } catch { return null; } }, set: (k, v) => { try { localStorage.setItem(k, v); } catch {} } };
+/* ---------- language and name: both stay on this phone ---------- */
+let lang = 'hi', who = store.get('name');    // who is null until the name has been asked for once
+const tr = (hi, en) => lang === 'en' ? en : hi;
+const dot = () => tr('।', '.');
+const esc = text => text.replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
+const TABLES = () => [[EX, 'ex'], [FLOW.warm.moves, 'warm'], [FLOW.cool.moves, 'cool'], [ASANA, 'asana']];
+/* how much to do, read once from the Hindi count line */
+function planOf(ex) {
+  const n = (re, d) => +(ex.count.match(re)?.[1] || d), sided = ex.count.match(/^(?:हर|दोनों) (\S+)/), flips = /turn/.test(ex.pose);
+  return { reps: n(/(\d+) बार/, 1), sets: n(/(\d+) सेट/, 1), minutes: n(/(\d+) मिनट/, 0), flips, alternate: !!sided && flips && !ex.timer, sides: sided && !(flips && !ex.timer) ? 2 : 1,
+    side: !sided ? '' : /हाथ/.test(sided[1]) ? 'arm' : /पैर/.test(sided[1]) ? 'leg' : 'side' };
+}
+for (const [moves] of TABLES()) for (const ex of Object.values(moves)) {
+  ex.plan = planOf(ex);
+  const { name, count, words, hands, posture, steps, mistakes, need, care, begin } = ex; ex.hindi = { name, count, words, hands, posture, steps, mistakes, need, care, begin };
+}
+function countInEnglish(ex) {
+  const p = ex.plan, each = p.side ? ` ${p.side === 'side' ? 'on' : 'with'} each ${p.side}` : '', times = p.reps > 1 ? `, ${p.reps} times` : '', sets = p.sets > 1 ? `, ${p.sets} sets` : '';
+  return p.minutes ? `For ${p.minutes} minute` : ex.timer ? `Hold for ${ex.hold / 1000} seconds${each}${times}${sets}` : `${p.reps} times${each}${sets}`;
+}
+/* put the words of one language into the moves; the rest of the app only ever reads ex.name, ex.steps and so on */
+async function setLang(to) {
+  if (to === 'en' && !window.EN) {
+    const ok = await new Promise(r => document.head.append(Object.assign(document.createElement('script'), { src: 'english.js', onload: () => r(true), onerror: () => r(false) })));
+    if (!ok) return false;
+  }
+  lang = to; store.set('lang', to); pace = tr(85, 62);
+  document.documentElement.lang = to; document.title = tr('कसरत', 'Kasrat');
+  document.querySelector('link[rel=manifest]').href = tr('manifest.webmanifest', 'manifest-en.webmanifest');
+  for (const [moves, key] of TABLES()) for (const [id, ex] of Object.entries(moves)) {
+    const e = to === 'en' && EN[key][id];
+    Object.assign(ex, e ? { name: e.n, count: countInEnglish(ex), words: e.w, hands: e.h, posture: e.p, steps: e.s, mistakes: e.m, need: e.need, care: e.c, begin: e.b, aka: e.aka } : { ...ex.hindi, aka: '' });
+  }
+  return true;
+}
+/* first time: choose the language, then the name. Later the name can be changed from the first screen */
+function welcome() {
+  app.innerHTML = `${backTo(null)}<h1>भाषा चुनें<br><span lang="en">Choose your language</span></h1><div class="langs"><button data-lang="hi">हिंदी</button><button data-lang="en" lang="en">English</button></div><p class="novoice" role="status" hidden></p>`;
+  app.querySelectorAll('[data-lang]').forEach(b => b.onclick = async () => {
+    if (await setLang(b.dataset.lang)) return askName();
+    const p = app.querySelector('.novoice'); p.hidden = false; p.textContent = 'English could not be loaded. Please check the internet and try again.';
+  });
+}
+function askName(typed = who || '') {
+  const again = who !== null;
+  app.innerHTML = `${backTo(again ? '#' : null)}<form class="ask"><h1><label for="name">${tr('आपका नाम क्या है?', 'What is your name?')}</label></h1>
+    <input id="name" type="text" maxlength="30" autocomplete="given-name" autocapitalize="words" enterkeyhint="done" value="${esc(typed)}">
+    <button class="go">${tr('आगे बढ़ें', 'Continue')}</button><p class="tip">${tr('नाम सिर्फ़ इसी फ़ोन में रहेगा, कहीं भेजा नहीं जाएगा।', 'Your name stays on this phone. It is not sent anywhere.')}</p></form>`;
+  applySize(); scrollTo(0, 0);
+  app.querySelector('.ask').onsubmit = e => {
+    e.preventDefault(); who = app.querySelector('#name').value.trim(); store.set('name', who); document.activeElement.blur();
+    if (again && history.state?.depth) return history.back();
+    if (again) history.replaceState({ depth: 0 }, '', '#');
+    route(); scrollTo(0, 0);
+  };
+}
+app.addEventListener('click', async e => {
+  if (!e.target.closest('.tongue')) return;
+  const was = mode, typed = app.querySelector('#name')?.value, y = scrollY;
+  if (!await setLang(tr('en', 'hi'))) return alert('English could not be loaded. Please check the internet and try again.');
+  if (typed !== undefined) return askName(typed);
+  hush(); guided = was || false; route(); if (!was) scrollTo(0, y);       // the voice carries on in the new language
+});
+
 /* text size: the choice stays on this phone */
 const SIZES = [.85, 1, 1.15, 1.3];
 let size = SIZES[store.get('size') ?? 1] ? +(store.get('size') ?? 1) : 1;
 /* sound on or off. Not remembered on purpose: every time the app is opened the sound is on */
 let muted = false;
-const soundButton = () => `<button class="sound" aria-label="${muted ? 'आवाज़ चालू करें' : 'आवाज़ बंद करें'}">${muted ? ICON.mute : ICON.speaker}</button>`;
+const soundButton = () => `<button class="sound${muted ? ' off' : ''}" aria-label="${muted ? tr('आवाज़ चालू करें', 'Turn the sound on') : tr('आवाज़ बंद करें', 'Turn the sound off')}">${muted ? ICON.mute : ICON.speaker}</button>`;
 function setMuted(on) {
   muted = on; const b = app.querySelector('.sound');
   if (b) { const had = document.activeElement === b; b.outerHTML = soundButton(); if (had) app.querySelector('.sound').focus({ preventScroll: true }); }
   if (on) cutSpeech(); voiceNote();
 }
-const sizeButtons = () => `<div class="size">${soundButton()}<button data-size="-1" aria-label="अक्षर छोटे करें">अ−</button><button data-size="1" aria-label="अक्षर बड़े करें">अ+</button></div>`;
+/* change the language from any screen; the button shows the other language */
+const tongueButton = () => who === null && !app.querySelector('.langs, .ask') ? '' : `<button class="tongue" lang="${tr('en', 'hi')}" aria-label="${tr('Change to English', 'हिंदी में बदलें')}">${tr('Eng', 'हिंदी')}</button>`;
+const sizeButtons = () => `<div class="size">${tongueButton()}${soundButton()}<button data-size="-1" aria-label="${tr('अक्षर छोटे करें', 'Make the text smaller')}">${tr('अ−', 'A−')}</button><button data-size="1" aria-label="${tr('अक्षर बड़े करें', 'Make the text bigger')}">${tr('अ+', 'A+')}</button></div>`;
 function applySize() {
   document.documentElement.style.setProperty('--fs', SIZES[size]);
   app.querySelectorAll('[data-size]').forEach(b => b.disabled = !SIZES[size + +b.dataset.size]);
@@ -106,7 +172,7 @@ app.addEventListener('click', e => {
   const b = e.target.closest('[data-size]');
   if (b) { size += +b.dataset.size; store.set('size', size); applySize(); }
 });
-const backTo = hash => `<div class="head">${hash === null ? '' : `<a class="back" href="${hash}"><span aria-hidden="true">←</span> वापस</a>`}${sizeButtons()}</div>`;
+const backTo = hash => `<div class="head">${hash === null ? '' : `<a class="back" href="${hash}"><span aria-hidden="true">←</span> ${tr('वापस', 'Back')}</a>`}${sizeButtons()}</div>`;
 
 /* small pictures: drawn only when they come on screen, and only one moves at a time, so lists stay light */
 const pic = key => `<svg data-pic="${key}" aria-hidden="true"></svg>`;
@@ -135,38 +201,43 @@ function wakePictures() {
 }
 
 /* one-question Google Form, no sign-in or email needed; hl=hi shows its buttons in Hindi */
-const FEEDBACK = 'https://docs.google.com/forms/d/e/1FAIpQLScd-XOeOHX0gvMYl4X9FUwLJyWIGCUqkxHDSVWNVLAC4YD48A/viewform?hl=hi';
+const FEEDBACK = 'https://docs.google.com/forms/d/e/1FAIpQLScd-XOeOHX0gvMYl4X9FUwLJyWIGCUqkxHDSVWNVLAC4YD48A/viewform?hl=';
 function choose() {
-  app.innerHTML = `${backTo(null)}<h1>आज योग करना है या जिम?</h1><div class="doors">
-    <a class="door" href="#yoga">${pic('yoga/gahri')}<div><b>योग</b><span>आसन और साँस</span></div></a>
-    <a class="door" href="#gym">${pic('ex/curl')}<div><b>जिम</b><span>मशीन, डम्बल और घर की कसरत</span></div></a></div>
-    <p class="safe">दिल, ब्लड प्रेशर या जोड़ों की कोई तकलीफ़ हो, तो शुरू करने से पहले डॉक्टर से पूछ लें।</p>
-    <a class="talk opinion" href="${FEEDBACK}" target="_blank" rel="noopener">${ICON.write}<span>अपनी राय लिखें</span></a>`;
+  app.innerHTML = `${backTo(null)}<h1>${who ? esc(who) + ', ' : ''}${tr('आज योग करना है या जिम?', who ? 'yoga or gym today?' : 'Yoga or gym today?')}</h1><div class="doors">
+    <a class="door" href="#yoga">${pic('yoga/gahri')}<div><b>${tr('योग', 'Yoga')}</b><span>${tr('आसन और साँस', 'Poses and breathing')}</span></div></a>
+    <a class="door" href="#gym">${pic('ex/curl')}<div><b>${tr('जिम', 'Gym')}</b><span>${tr('मशीन, डम्बल और घर की कसरत', 'Machines, dumbbells and home exercises')}</span></div></a></div>
+    <p class="safe">${tr('दिल, ब्लड प्रेशर या जोड़ों की कोई तकलीफ़ हो, तो शुरू करने से पहले डॉक्टर से पूछ लें।', 'If you have any heart, blood pressure or joint problem, ask your doctor before you start.')}</p>
+    <a class="talk opinion" href="${FEEDBACK + lang}" target="_blank" rel="noopener">${ICON.write}<span>${tr('अपनी राय लिखें', 'Give your feedback')}</span></a>
+    <a class="rename" href="#name">${who ? tr('नाम बदलें', 'Change name') : tr('अपना नाम लिखें', 'Add your name')}</a>`;
 }
 function gym() {
-  app.innerHTML = `${backTo('#')}<h1>आज किस हिस्से की कसरत करनी है?</h1><div class="parts">${PARTS.map(([id, n]) => `<a class="part" href="#${id}">${body(id)}<b>${n}</b></a>`).join('')}</div>`;
+  app.innerHTML = `${backTo('#')}<h1>${tr('आज किस हिस्से की कसरत करनी है?', 'What do you want to train today?')}</h1><div class="parts">${PARTS.map(([id]) => `<a class="part" href="#${id}">${body(id)}<b>${partName(id)}</b></a>`).join('')}</div>`;
 }
-const row = (href, key, name, note) => `<a class="row" href="${href}">${pic(key)}<div><b>${name}</b><span>${note}</span><i class="see">${ICON.play}देखें</i></div></a>`;
+const row = (href, key, name, note) => `<a class="row" href="${href}">${pic(key)}<div><b>${name}</b><span>${note}</span><i class="see">${ICON.play}${tr('देखें', 'Open')}</i></div></a>`;
+const yogaTitle = id => tr(YOGA[id].title, window.EN?.yoga[id][0]);
 function yoga() {
-  app.innerHTML = `${backTo('#')}<h1>आज कौन सा योग करना है?</h1><div class="rows">${Object.entries(YOGA).map(([id, s]) => row(`#yoga/${id}`, `yoga/${s.moves[id === 'morning' ? 0 : 1]}`, s.title, `${s.note}, ${s.moves.length} आसन`)).join('')}</div>`;
+  app.innerHTML = `${backTo('#')}<h1>${tr('आज कौन सा योग करना है?', 'Which yoga today?')}</h1><div class="rows">${Object.entries(YOGA).map(([id, s]) => row(`#yoga/${id}`, `yoga/${s.moves[id === 'morning' ? 0 : 1]}`, yogaTitle(id), `${tr(s.note, window.EN?.yoga[id][1])}, ${s.moves.length} ${tr('आसन', 'poses')}`)).join('')}</div>`;
 }
 function session(id) {
   const s = YOGA[id];
-  app.innerHTML = `${backTo('#yoga')}<h1>${s.title}</h1>
-    <a class="go guided" href="#yoga/${id}/1">${ICON.speaker}आवाज़ के साथ शुरू करें</a><p class="tip">आवाज़ बताती रहेगी और आसन अपने आप बदलते रहेंगे।</p>
-    <div class="rows">${s.moves.map((m, i) => row(`#yoga/${id}/${i + 1}`, `yoga/${m}`, `${i + 1}. ${ASANA[m].name}`, ASANA[m].count)).join('')}</div>`;
+  app.innerHTML = `${backTo('#yoga')}<h1>${yogaTitle(id)}</h1>
+    <a class="go guided" href="#yoga/${id}/1">${ICON.speaker}${tr('आवाज़ के साथ शुरू करें', 'Start with the voice')}</a><p class="tip">${tr('आवाज़ बताती रहेगी और आसन अपने आप बदलते रहेंगे।', 'The voice will guide you, and the poses will change by themselves.')}</p>
+    <div class="rows">${s.moves.map((m, i) => row(`#yoga/${id}/${i + 1}`, `yoga/${m}`, `${i + 1}. ${ASANA[m].name}`, (ASANA[m].aka ? ASANA[m].aka + '<br>' : '') + ASANA[m].count)).join('')}</div>`;
 }
 
 let place = store.get('place') === 'h' ? 'h' : 'g', scrollToPick = false;
-const partName = part => PARTS.find(p => p[0] === part)[1];
-const HINT = { warm: ['पहले वार्म-अप करें', 'शरीर को तैयार करने के लिए'], cool: ['आख़िर में स्ट्रेचिंग करें', 'शरीर को आराम देने के लिए'] };
-const stepCard = (part, kind, n) => `<section class="step"><h2><i>${n}</i>${HINT[kind][0]}</h2>
-  <a class="duo" href="#${part}/${kind}/1">${pic(`${kind}/${part}`)}<span>${flowMoves(kind, part).length} आसान ${kind === 'warm' ? 'हलचल' : 'स्ट्रेच'}, ${HINT[kind][1]}</span><b class="go">${ICON.play}${FLOW[kind].title} शुरू करें</b></a></section>`;
+const partName = part => tr(PARTS.find(p => p[0] === part)[1], window.EN?.parts[part]);
+const flowName = kind => tr(FLOW[kind].title, kind === 'warm' ? 'Warm-up' : 'Stretching');
+function stepCard(part, kind, n) {
+  const moves = flowMoves(kind, part).length, warm = kind === 'warm';
+  return `<section class="step"><h2><i>${n}</i>${warm ? tr('पहले वार्म-अप करें', 'Warm up first') : tr('आख़िर में स्ट्रेचिंग करें', 'Stretch at the end')}</h2>
+  <a class="duo" href="#${part}/${kind}/1">${pic(`${kind}/${part}`)}<span>${warm ? tr(`${moves} आसान हलचल, शरीर को तैयार करने के लिए`, `${moves} easy moves to get your body ready`) : tr(`${moves} आसान स्ट्रेच, शरीर को आराम देने के लिए`, `${moves} easy stretches to relax your body`)}</span><b class="go">${ICON.play}${warm ? tr('वार्म-अप शुरू करें', 'Start the warm-up') : tr('स्ट्रेचिंग शुरू करें', 'Start stretching')}</b></a></section>`;
+}
 function list(part) {
-  app.innerHTML = `${backTo('#gym')}<h1>${partName(part)} की कसरत</h1>${stepCard(part, 'warm', 1)}
-    <section class="step" id="pick"><h2><i>2</i>अब कसरत चुनें</h2><p class="tip">शुरू में 2 या 3 कसरत काफ़ी हैं।</p>
-    <div class="switch place"><button data-p="g" aria-pressed="${place === 'g'}">जिम में</button><button data-p="h" aria-pressed="${place === 'h'}">घर पर</button></div>
-    <div class="rows">${lineup(part).map(id => row(`#${part}/${id}`, `ex/${id}`, EX[id].name, EX[id].count + (EX[id].hard ? '<em>मुश्किल</em>' : ''))).join('')}</div></section>${stepCard(part, 'cool', 3)}`;
+  app.innerHTML = `${backTo('#gym')}<h1>${tr(`${partName(part)} की कसरत`, `${partName(part).replace(/s$/, '')} exercises`)}</h1>${stepCard(part, 'warm', 1)}
+    <section class="step" id="pick"><h2><i>2</i>${tr('अब कसरत चुनें', 'Now choose an exercise')}</h2><p class="tip">${tr('शुरू में 2 या 3 कसरत काफ़ी हैं।', '2 or 3 exercises are enough to begin with.')}</p>
+    <div class="switch place"><button data-p="g" aria-pressed="${place === 'g'}">${tr('जिम में', 'At the gym')}</button><button data-p="h" aria-pressed="${place === 'h'}">${tr('घर पर', 'At home')}</button></div>
+    <div class="rows">${lineup(part).map(id => row(`#${part}/${id}`, `ex/${id}`, EX[id].name, EX[id].count + (EX[id].hard ? `<em>${tr('मुश्किल', 'Hard')}</em>` : ''))).join('')}</div></section>${stepCard(part, 'cool', 3)}`;
   app.querySelectorAll('.place button').forEach(b => b.onclick = () => {
     place = b.dataset.p; store.set('place', place);
     const y = scrollY; cancelAnimationFrame(raf); list(part); applySize(); wakePictures(); scrollTo(0, y); app.querySelector(`[data-p=${place}]`).focus({ preventScroll: true });
@@ -176,33 +247,36 @@ function list(part) {
 }
 
 const wordsOf = (ex, turn) => Array.isArray(ex.words[0]) ? ex.words[turn] : ex.words;
-const breathOf = (ex, p) => ex.breathing ? '' : ex.timer || ex.steady ? 'साँस लेते रहें' : (p === 0) === !ex.inhale ? 'साँस छोड़ें' : 'साँस लें';
+const breathOf = (ex, p) => ex.breathing ? '' : ex.timer || ex.steady ? tr('साँस लेते रहें', 'keep breathing') : (p === 0) === !ex.inhale ? tr('साँस छोड़ें', 'breathe out') : tr('साँस लें', 'breathe in');
+const cap = text => text[0].toUpperCase() + text.slice(1);
 
-/* "10 बार, 3 सेट" in plain words, for someone who has never been to a gym */
+/* "10 times, 3 sets" in plain words, for someone who has never been to a gym */
 function explain(ex) {
-  const once = ex.count.replace(/, \d+ सेट$/, ''), { sets } = plan(ex);
-  return sets > 1 ? `यानी ${once}${/रुकें$/.test(once) ? '' : ' करें'}, फिर आराम करें। ऐसा ${NUM[sets]} बार करें।` : '';
+  const { sets } = ex.plan; if (sets < 2) return '';
+  const once = ex.count.replace(/, \d+ (सेट|sets)$/, '');
+  return tr(`यानी ${once}${/रुकें$/.test(once) ? '' : ' करें'}, फिर आराम करें। ऐसा ${num(sets)} बार करें।`, `That means ${ex.timer ? once.toLowerCase() : `do it ${once}`}, then rest. Do this ${sets} times in all.`);
 }
 /* one move on its own screen: exercise, warm-up, stretch or asana */
+const loadOf = ex => tr(LOAD, window.EN?.load)[ex.load], safety = () => tr(SAFE, window.EN?.safe);
 let stage = null;                            // the picture the narrator controls
 function show(ex, { back, top = '', bottom = '', rest = false, guided = false, finish }) {
   app.innerHTML = `${backTo(back)}${top}
-    <h1 class="name">${ex.name}</h1><p class="meta"><b>${ex.count}</b>${explain(ex) ? `<br>${explain(ex)}` : ''}${ex.need ? `<br>ज़रूरत: ${ex.need}` : ''}${ex.label ? `<br>मशीन पर लिखा नाम: <span lang="en">${ex.label}</span>` : ''}</p>
-    ${ex.care ? `<p class="care"><b>ध्यान दें</b>${ex.care}</p>` : ''}
-    ${rest ? `<div class="rest"><p><b>${REST} सेकंड आराम करें</b>हर सेट के बाद गहरी साँस लें</p><button aria-label="${REST} सेकंड का आराम शुरू करें"></button></div>` : ''}
-    <div class="stage"><div class="view"><svg id="fig" viewBox="${frame(ex)}" role="img" aria-label="${ex.name} करने का तरीका"></svg><div class="tally" hidden><b></b><span></span></div><button class="skip" hidden>${ICON.play}अभी शुरू करें</button><div class="closeup" hidden>${ex.grip ? gripPicture(ex.grip) : ''}</div></div>
+    <h1 class="name">${ex.name}</h1><p class="meta">${ex.aka ? `${ex.aka}<br>` : ''}<b>${ex.count}</b>${explain(ex) ? `<br>${explain(ex)}` : ''}${ex.need ? `<br>${tr('ज़रूरत', 'You need')}: ${ex.need}` : ''}${ex.label && !(ex.name + ex.need).toLowerCase().includes(ex.label.toLowerCase()) ? `<br>${tr('मशीन पर लिखा नाम', 'Name on the machine')}: <span lang="en">${ex.label}</span>` : ''}</p>
+    ${ex.care ? `<p class="care"><b>${tr('ध्यान दें', 'Take care')}</b>${ex.care}</p>` : ''}
+    ${rest ? `<div class="rest"><p><b>${tr(`${REST} सेकंड आराम करें`, `Rest for ${REST} seconds`)}</b>${tr('हर सेट के बाद गहरी साँस लें', 'Breathe deeply after each set')}</p><button aria-label="${tr(`${REST} सेकंड का आराम शुरू करें`, `Start a ${REST} second rest`)}"></button></div>` : ''}
+    <div class="stage"><div class="view"><svg id="fig" viewBox="${frame(ex)}" role="img" aria-label="${tr(`${ex.name} करने का तरीका`, `How to do it: ${ex.name}`)}"></svg><div class="tally" hidden><b></b><span></span></div><button class="skip" hidden>${ICON.play}${tr('अभी शुरू करें', 'Start now')}</button><div class="closeup" hidden>${ex.grip ? gripPicture(ex.grip) : ''}</div></div>
       <div class="bar"><p class="phase"><span></span><small></small></p><button class="pause"></button></div></div>
     <button class="talk coach"></button><button class="talk teach"></button><p class="novoice" role="status" hidden></p>
-    ${ex.clip ? `<div class="switch"><button data-v="0" aria-pressed="true">एनिमेशन</button><button data-v="1" aria-pressed="false">असली वीडियो</button></div><p class="credit" hidden>वीडियो: Goulart, wger.de (CC BY-SA 4.0)</p>` : ''}
-    <div class="hands${ex.grip ? '' : ' plain'}">${ex.grip ? gripPicture(ex.grip) : ''}<p><b>हाथ ऐसे रखें</b>${ex.hands}</p></div>
-    <p class="posture"><b>सही मुद्रा</b>${ex.posture}</p>
-    ${ex.load ? `<p class="posture load"><b>कितना वज़न लें</b>${LOAD[ex.load]}</p>` : ''}
+    ${ex.clip ? `<div class="switch"><button data-v="0" aria-pressed="true">${tr('एनिमेशन', 'Animation')}</button><button data-v="1" aria-pressed="false">${tr('असली वीडियो', 'Real video')}</button></div><p class="credit" hidden>${tr('वीडियो', 'Video')}: Goulart, wger.de (CC BY-SA 4.0)</p>` : ''}
+    <div class="hands${ex.grip ? '' : ' plain'}">${ex.grip ? gripPicture(ex.grip) : ''}<p><b>${tr('हाथ ऐसे रखें', 'Hand position')}</b>${ex.hands}</p></div>
+    <p class="posture"><b>${tr('सही मुद्रा', 'Posture')}</b>${ex.posture}</p>
+    ${ex.load ? `<p class="posture load"><b>${tr('कितना वज़न लें', 'How much weight')}</b>${loadOf(ex)}</p>` : ''}
     <ol>${ex.steps.map(s => `<li><span>${s}</span></li>`).join('')}</ol>
-    ${ex.mistakes ? `<details class="wrong"><summary>आम गलतियाँ देखें</summary><ul>${ex.mistakes.map(m => `<li>${m}</li>`).join('')}</ul></details>` : ''}<p class="safe">${SAFE}</p>${bottom}`;
+    ${ex.mistakes ? `<details class="wrong"><summary>${tr('आम गलतियाँ देखें', 'See common mistakes')}</summary><ul>${ex.mistakes.map(m => `<li>${m}</li>`).join('')}</ul></details>` : ''}<p class="safe">${safety()}</p>${bottom}`;
   const $ = q => app.querySelector(q), fig = $('#fig'), view = $('.view'), [label, small] = $('.phase').children, pause = $('.pause');
   paintInto(fig, scene(ex, 0));
-  stage = performer(ex, (n, see) => { if (fig.style.display !== 'none') paintInto(fig, scene(ex, n.t, n.turn, n.p, see)); }, n => { label.textContent = n.left ? `रुकें: ${n.left}` : wordsOf(ex, n.turn)[n.p]; small.textContent = breathOf(ex, n.p); });
-  const paint = () => { const v = $('video'), off = v ? v.paused : stage.paused; pause.innerHTML = off ? ICON.play : ICON.pause; pause.setAttribute('aria-label', off ? 'चलाएँ' : 'रोकें'); };
+  stage = performer(ex, (n, see) => { if (fig.style.display !== 'none') paintInto(fig, scene(ex, n.t, n.turn, n.p, see)); }, n => { label.textContent = n.left ? `${tr('रुकें', 'Hold')}: ${n.left}` : wordsOf(ex, n.turn)[n.p]; const b = breathOf(ex, n.p); small.textContent = b && cap(b); });
+  const paint = () => { const v = $('video'), off = v ? v.paused : stage.paused; pause.innerHTML = off ? ICON.play : ICON.pause; pause.setAttribute('aria-label', off ? tr('चलाएँ', 'Play') : tr('रोकें', 'Pause')); };
   pause.onclick = () => { const v = $('video'); if (v) v.paused ? v.play() : v.pause(); else stage.toggle(); paint(); };
   $('.skip').onclick = () => { skippable(false); if (stage.paused) { stage.toggle(); paint(); } cutSpeech(); stage.skip(); };
   stage.paint = paint; paint(); hush();
@@ -212,9 +286,9 @@ function show(ex, { back, top = '', bottom = '', rest = false, guided = false, f
     fig.style.display = real ? 'none' : ''; label.parentNode.style.visibility = real ? 'hidden' : ''; if ($('.credit')) $('.credit').hidden = !real;
     if (real) {
       const v = Object.assign(document.createElement('video'), { src: CLIPS + ex.clip, muted: true, loop: true, playsInline: true, autoplay: true });
-      const w = Object.assign(document.createElement('div'), { className: 'wait', textContent: 'वीडियो आ रहा है…' });
+      const w = Object.assign(document.createElement('div'), { className: 'wait', textContent: tr('वीडियो आ रहा है…', 'Loading the video…') });
       v.onplaying = () => { w.remove(); paint(); }; v.onpause = paint;
-      v.onerror = () => w.textContent = 'वीडियो नहीं चला। इंटरनेट देखें।';
+      v.onerror = () => w.textContent = tr('वीडियो नहीं चला। इंटरनेट देखें।', 'The video did not play. Check the internet.');
       view.prepend(v); v.after(w);
     }
     paint();
@@ -231,21 +305,21 @@ function show(ex, { back, top = '', bottom = '', rest = false, guided = false, f
   if (guided) $('.' + guided).onclick();
 }
 /* previous and next, always in reach at the bottom */
-const steer = (prev, next, text, kind = '') => `<nav class="sticky">${prev ? `<a class="go prev" href="${prev}">पिछला</a>` : ''}<a class="go next ${kind}" href="${next}">${text}</a></nav>`;
+const steer = (prev, next, text, kind = '') => `<nav class="sticky">${prev ? `<a class="go prev" href="${prev}">${tr('पिछला', 'Previous')}</a>` : ''}<a class="go next ${kind}" href="${next}">${text}</a></nav>`;
 const lineup = (part, all) => Object.keys(EX).filter(id => EX[id].part === part && (all || EX[id].at.includes(place))).sort((a, b) => !!EX[a].hard - !!EX[b].hard);
 function exercise(part, id) {
   const ids = lineup(part, !EX[id].at.includes(place)), i = ids.indexOf(id), next = ids[i + 1], cool = `#${part}/cool/1`;
-  show(EX[id], { back: '#' + part, rest: true, guided, finish: `सभी सेट पूरे हुए। ${next ? 'अब अगली कसरत करें, या' : 'अब'} स्ट्रेचिंग करें।`,
-    bottom: `${next ? `<div class="after"><p>आज की कसरत पूरी हो गई?</p><a class="go calm" href="${cool}">${ICON.play}अब स्ट्रेचिंग करें</a></div>` : ''}${steer(i ? `#${part}/${ids[i - 1]}` : '', next ? `#${part}/${next}` : cool, next ? `अगला: ${EX[next].name}` : 'अब स्ट्रेचिंग करें')}` });
+  show(EX[id], { back: '#' + part, rest: true, guided, finish: next ? tr('सभी सेट पूरे हुए। अब अगली कसरत करें, या स्ट्रेचिंग करें।', 'All sets done. Now do the next exercise, or stretch.') : tr('सभी सेट पूरे हुए। अब स्ट्रेचिंग करें।', 'All sets done. Now stretch.'),
+    bottom: `${next ? `<div class="after"><p>${tr('आज की कसरत पूरी हो गई?', 'Finished for today?')}</p><a class="go calm" href="${cool}">${ICON.play}${tr('अब स्ट्रेचिंग करें', 'Stretch now')}</a></div>` : ''}${steer(i ? `#${part}/${ids[i - 1]}` : '', next ? `#${part}/${next}` : cool, next ? `${tr('अगला', 'Next')}: ${EX[next].name}` : tr('अब स्ट्रेचिंग करें', 'Stretch now'))}` });
 }
 
 /* warm-up, stretching or a yoga session: one move after another. base is the address without the number */
 let guided = false;                          // 'coach' or 'teach' while the voice goes on to the next move with him
 function flow({ base, title, moves, back, end, kind, finish }, n) {
   const last = n === moves.length, prev = n > 1 ? `#${base}/${n - 1}` : '';
-  show(moves[n - 1], { back, guided, bottom: last ? steer(prev, kind === 'done' ? back : '#', end, kind) : steer(prev, `#${base}/${n + 1}`, `अगला: ${moves[n].name}`),
-    finish: last ? finish : async () => { await say('यह पूरा हुआ। अब अगला।'); app.querySelector('.next').click(); },
-    top: `<p class="count"><b>${title}</b><span>${moves.length} में से ${n}</span></p><div class="dots" aria-hidden="true">${moves.map((_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</div>` });
+  show(moves[n - 1], { back, guided, bottom: last ? steer(prev, kind === 'done' ? back : '#', end, kind) : steer(prev, `#${base}/${n + 1}`, `${tr('अगला', 'Next')}: ${moves[n].name}`),
+    finish: last ? finish : async () => { await say(tr('यह पूरा हुआ। अब अगला।', 'That one is done. Now the next one.')); app.querySelector('.next').click(); },
+    top: `<p class="count"><b>${title}</b><span>${tr(`${moves.length} में से ${n}`, `${n} of ${moves.length}`)}</span></p><div class="dots" aria-hidden="true">${moves.map((_, i) => `<i${i < n ? ' class="on"' : ''}></i>`).join('')}</div>` });
 }
 
 /* ---------- 30 second rest between sets, started by hand ---------- */
@@ -259,7 +333,7 @@ function restStart() {
   const tick = () => {
     const left = Math.ceil((end - Date.now()) / 1000);
     if (left > 0) { b.innerHTML = `<span>${left}</span>`; b.classList.add('on'); return; }
-    restStop(); buzz(); quick('आराम पूरा हुआ। अगला सेट शुरू करें।');
+    restStop(); buzz(); quick(tr('आराम पूरा हुआ। अगला सेट शुरू करें।', 'Rest is over. Start the next set.'));
   };
   restTimer = setInterval(tick, 200); tick();
 }
@@ -271,13 +345,15 @@ let mode = null, run = 0, pace = 85;         // pace: milliseconds per letter, l
 const synth = window.speechSynthesis;
 if (synth) synth.getVoices();
 const guess = text => text.length * pace + 350;
+/* joke and robot voices that Macs and iPhones list as English */
+const ODD = /albert|bad news|bahh|bells|boing|bubbles|cellos|good news|jester|organ|superstar|trinoids|whisper|wobble|zarvox|fred|junior|kathy|ralph|eddy|flo|grandma|grandpa|reed|rocko|sandy|shelley/i;
 function pickVoice() {
-  const rank = v => (/natural|neural|premium|enhanced|online/i.test(v.name) ? 3 : 0) + (/google/i.test(v.name) ? 2 : 0) - (/compact|eloquence/i.test(v.name + v.voiceURI) ? 2 : 0) - (!navigator.onLine && !v.localService ? 9 : 0);
-  return (synth ? synth.getVoices() : []).filter(v => /^hi/i.test(v.lang)).sort((a, b) => rank(b) - rank(a))[0];
+  const rank = v => (/natural|neural|premium|enhanced|online/i.test(v.name) ? 3 : 0) + (/google/i.test(v.name) ? 2 : 0) - (/compact|eloquence/i.test(v.name + v.voiceURI) ? 2 : 0) - (!navigator.onLine && !v.localService ? 9 : 0) + (lang === 'en' ? (/en.IN/i.test(v.lang) ? 4 : /en.(GB|US)/i.test(v.lang) ? 1 : 0) - (ODD.test(v.name) ? 20 : 0) : 0);
+  return (synth ? synth.getVoices() : []).filter(v => v.lang.toLowerCase().startsWith(lang)).sort((a, b) => rank(b) - rank(a))[0];
 }
 const canSpeak = () => !muted && synth && (pickVoice() || !synth.getVoices().length);
 function utter(text) {
-  const u = new SpeechSynthesisUtterance(text), v = pickVoice(); u.lang = 'hi-IN'; u.rate = .92; if (v) u.voice = v;
+  const u = new SpeechSynthesisUtterance(text), v = pickVoice(); u.lang = v ? v.lang.replace('_', '-') : lang + '-IN'; u.rate = tr(.92, .95); if (v) u.voice = v;
   synth.speak(u); return u;
 }
 const quick = text => { if (canSpeak()) quick.last = utter(text); };    // said on the side, nothing waits for it
@@ -306,8 +382,8 @@ function say(text, el) {
   });
 }
 function labels() {
-  const set = (q, kind, icon, text) => { const b = app.querySelector(q); if (!b) return; b.hidden = !!mode && mode !== kind; b.innerHTML = mode === kind ? `${ICON.stop}<span>बंद करें</span>` : `${icon}<span>${text}</span>`; };
-  set('.coach', 'coach', ICON.play, 'मेरे साथ करें'); set('.teach', 'teach', ICON.speaker, 'तरीका सुनकर समझें');
+  const set = (q, kind, icon, text) => { const b = app.querySelector(q); if (!b) return; b.hidden = !!mode && mode !== kind; b.innerHTML = mode === kind ? `${ICON.stop}<span>${tr('बंद करें', 'Stop')}</span>` : `${icon}<span>${text}</span>`; };
+  set('.coach', 'coach', ICON.play, tr('मेरे साथ करें', 'Do it with me')); set('.teach', 'teach', ICON.speaker, tr('तरीका सुनकर समझें', 'Listen to how it is done'));
 }
 function tally(big, text) { const el = app.querySelector('.tally'); if (!el) return; el.hidden = big === undefined; if (big !== undefined) { el.firstChild.textContent = big; el.lastChild.textContent = text; } }
 function hush() {
@@ -323,24 +399,28 @@ function begin(kind) {
 }
 function voiceNote() {
   const note = app.querySelector('.novoice'); if (!note) return;
-  note.hidden = !mode || !!canSpeak(); note.textContent = muted ? 'आवाज़ बंद है, इसलिए लिखकर दिखा रहे हैं। चालू करने के लिए ऊपर स्पीकर का बटन दबाएँ।' : 'इस फ़ोन में हिंदी आवाज़ नहीं है, इसलिए लिखकर दिखा रहे हैं।';
+  note.hidden = !mode || !!canSpeak(); note.textContent = muted ? tr('आवाज़ बंद है, इसलिए लिखकर दिखा रहे हैं। चालू करने के लिए ऊपर स्पीकर का बटन दबाएँ।', 'The sound is off, so the words are shown instead. To turn it on, press the speaker button at the top.') : tr('इस फ़ोन में हिंदी आवाज़ नहीं है, इसलिए लिखकर दिखा रहे हैं।', 'This phone has no English voice, so the words are shown instead.');
 }
 const together = (...all) => Promise.all(all);
+const FEEL_EN = { chest: 'your chest', back: 'your back', shoulder: 'your shoulders', biceps: 'the front of your arms', triceps: 'the back of your arms', abs: 'your stomach', thigh: 'your thighs', ham: 'the back of your thighs', hip: 'your hips', calf: 'your calves' };
 const FEEL = { chest: 'छाती', back: 'पीठ', shoulder: 'कंधों', biceps: 'बाजू के आगे के हिस्से', triceps: 'बाजू के पिछले हिस्से', abs: 'पेट', thigh: 'जाँघों', ham: 'जाँघ के पिछले हिस्से', hip: 'कूल्हों', calf: 'पिंडली' };
+const NUM_EN = ['', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight', 'Nine', 'Ten', 'Eleven', 'Twelve', 'Thirteen', 'Fourteen', 'Fifteen', 'Sixteen', 'Seventeen', 'Eighteen', 'Nineteen', 'Twenty'];
+const num = n => tr(NUM, NUM_EN)[n];
 const NUM = ['', 'एक', 'दो', 'तीन', 'चार', 'पाँच', 'छह', 'सात', 'आठ', 'नौ', 'दस', 'ग्यारह', 'बारह', 'तेरह', 'चौदह', 'पंद्रह', 'सोलह', 'सत्रह', 'अठारह', 'उन्नीस', 'बीस'];
-const LINK = ['सबसे पहले,', 'फिर', 'अब', 'इसके बाद'];
+const LINK = ['सबसे पहले,', 'फिर', 'अब', 'इसके बाद'], LINK_EN = ['First,', 'Then', 'Now', 'After that,'];
+const linked = (text, i) => /^(अब|फिर|जहाँ|बस|Now|Then|Just|\d)/.test(text) ? text : tr(`${LINK[i]} ${text}`, `${LINK_EN[i]} ${text[0].toLowerCase()}${text.slice(1)}`);
 
 /* the hand position, with the close-up shown large over the picture */
 async function doHands(ex) {
   const big = app.querySelector('.closeup'); big.hidden = !ex.grip;
-  await say(`हाथ ऐसे रखें। ${ex.hands}`, app.querySelector('.hands')); big.hidden = true;
+  await say(tr(`हाथ ऐसे रखें। ${ex.hands}`, `Hand position. ${ex.hands}`), app.querySelector('.hands')); big.hidden = true;
 }
 /* speak the four steps while the figure does each one */
 async function doSteps(ex) {
   const cue = ex.cue || 'ssud';
   stage.see = { arrow: false };
   for (let i = 0; i < 4; i++) {
-    const c = cue[i], text = /^(अब|फिर|जहाँ|बस|\d)/.test(ex.steps[i]) ? ex.steps[i] : `${LINK[i]} ${ex.steps[i]}`, ms = Math.min(4800, Math.max(1500, guess(text) * .85));
+    const c = cue[i], text = linked(ex.steps[i], i), ms = Math.min(4800, Math.max(1500, guess(text) * .85));
     if (c !== 's') stage.see = {};
     const speech = say(text, app.querySelectorAll('ol li')[i]);
     if (c === 'r') { let on = true; speech.then(() => on = false); const [u, , d] = ex.tempo || [1800 / (ex.speed || 1), 0, 2200 / (ex.speed || 1)]; let turn = 1; do { stage.now.turn = turn; await stage.to(1, u); await stage.to(0, d); turn = 1 - turn; } while (on); await speech; continue; }
@@ -350,70 +430,64 @@ async function doSteps(ex) {
 /* "listen and understand": what it is for, posture, the steps, breathing */
 async function teach(ex, { flow }) {
   const $ = q => app.querySelector(q);
-  stage.see = { arrow: false }; await stage.wait(120); await together(say(`${ex.name}।`), stage.to(0, 500));
-  if (ex.care) await say(`ध्यान दें। ${ex.care}`, $('.care'));
-  if (FEEL[ex.muscle]) { stage.see = { arrow: false, glow: 1 }; await say(ex.timer && flow ? `इसमें खिंचाव ${FEEL[ex.muscle]} में महसूस होगा, जहाँ लाल रंग है।` : `इसमें ज़ोर ${FEEL[ex.muscle]} पर आता है, जहाँ लाल रंग है।`); }
-  stage.see = { arrow: false, spine: true }; await say(`सही मुद्रा। ${ex.posture}`, $('.posture'));
+  stage.see = { arrow: false }; await stage.wait(120); await together(say(ex.name + dot()), stage.to(0, 500));
+  if (ex.care) await say(tr(`ध्यान दें। ${ex.care}`, `Take care. ${ex.care}`), $('.care'));
+  if (FEEL[ex.muscle]) { stage.see = { arrow: false, glow: 1 }; await say(ex.timer && flow ? tr(`इसमें खिंचाव ${FEEL[ex.muscle]} में महसूस होगा, जहाँ लाल रंग है।`, `You will feel the stretch in ${FEEL_EN[ex.muscle]}, shown in red.`) : tr(`इसमें ज़ोर ${FEEL[ex.muscle]} पर आता है, जहाँ लाल रंग है।`, `This works ${FEEL_EN[ex.muscle]}, shown in red.`)); }
+  stage.see = { arrow: false, spine: true }; await say(tr(`सही मुद्रा। ${ex.posture}`, `Posture. ${ex.posture}`), $('.posture'));
   stage.see = { arrow: false }; await doHands(ex);
-  if (ex.load) await say(`कितना वज़न लें। ${LOAD[ex.load]}`, $('.load'));
+  if (ex.load) await say(tr(`कितना वज़न लें। ${loadOf(ex)}`, `How much weight. ${loadOf(ex)}`), $('.load'));
   await doSteps(ex);
-  if (!ex.breathing) await say(ex.timer || ex.steady ? 'साँस रोकें नहीं, आराम से लेते रहें।' : 'ज़ोर लगाते समय साँस छोड़ें, वापस आते समय साँस लें।');
+  if (!ex.breathing) await say(ex.timer || ex.steady ? tr('साँस रोकें नहीं, आराम से लेते रहें।', 'Don\'t hold your breath. Keep breathing easily.') : tr('ज़ोर लगाते समय साँस छोड़ें, वापस आते समय साँस लें।', 'Breathe out as you push or pull, and breathe in as you come back.'));
   await stage.to(0, 1500);
-  await say(`${ex.count}। ${explain(ex)}`, $('.meta'));
-  if ($('.wrong')?.open) { await say('ये गलतियाँ न करें।'); for (const [i, m] of ex.mistakes.entries()) await say(m, app.querySelectorAll('.wrong li')[i]); }
+  await say(`${ex.count}${dot()} ${explain(ex)}`, $('.meta'));
+  if ($('.wrong')?.open) { await say(tr('ये गलतियाँ न करें।', 'Avoid these mistakes.')); for (const [i, m] of ex.mistakes.entries()) await say(m, app.querySelectorAll('.wrong li')[i]); }
   await say($('.safe').textContent, $('.safe'));
   hush();
-}
-/* how much to do, read from the count line */
-function plan(ex) {
-  const n = (re, d) => +(ex.count.match(re)?.[1] || d), sided = ex.count.match(/^(?:हर|दोनों) (\S+)/), flips = /turn/.test(ex.pose);
-  return { reps: n(/(\d+) बार/, 1), sets: n(/(\d+) सेट/, 1), minutes: n(/(\d+) मिनट/, 0), flips, alternate: !!sided && flips && !ex.timer, sides: sided && !(flips && !ex.timer) ? 2 : 1,
-    other: !sided ? '' : /हाथ/.test(sided[1]) ? 'दूसरे हाथ' : /पैर/.test(sided[1]) ? 'दूसरे पैर' : 'दूसरी तरफ़' };
 }
 /* "start now": shown during a countdown or a rest, for when he is ready sooner */
 function skippable(on) { const b = app.querySelector('.skip'); if (b) b.hidden = !on; }
 async function pauseFor(secs, tick) { skippable(true); await stage.wait(secs * 1000, tick); skippable(false); }
-const ready = secs => pauseFor(secs, left => { tally(left || 1, 'सेकंड में शुरू'); if (left && left < 4) quick(NUM[left]); });
+const ready = secs => pauseFor(secs, left => { tally(left || 1, tr('सेकंड में शुरू', 'seconds to start')); if (left && left < 4) quick(num(left)); });
 /* "do it with me": counts every repetition, set, hold and rest */
 async function coach(ex, { flow, finish }) {
-  const P = plan(ex), S = stage, speed = ex.speed || 1, [UP, STAY, DOWN] = ex.tempo || [1800 / speed, ex.hold ?? 700, 2400 / speed];
+  const P = ex.plan, S = stage, speed = ex.speed || 1, [UP, STAY, DOWN] = ex.tempo || [1800 / speed, ex.hold ?? 700, 2400 / speed];
   const move = (t, ms, text) => together(S.to(t, text ? Math.max(ms, Math.min(guess(text), 5200)) : ms), text && say(text));
   S.see = { arrow: false }; await S.wait(120);
-  if (flow) { await together(say(`${ex.name}।`), S.to(0, 500)); if (ex.care) await say(`ध्यान दें। ${ex.care}`, app.querySelector('.care')); await doHands(ex); await doSteps(ex); await S.to(0, 1500); await say('अब साथ में करें।'); await ready(4); }
-  else { await together(say(`${ex.name}।`), S.to(0, 500)); if (ex.care) await say(`ध्यान दें। ${ex.care}`, app.querySelector('.care')); say('अपनी जगह पर आ जाएँ। 15 सेकंड में शुरू करेंगे।'); await ready(15); }
+  if (flow) { await together(say(ex.name + dot()), S.to(0, 500)); if (ex.care) await say(tr(`ध्यान दें। ${ex.care}`, `Take care. ${ex.care}`), app.querySelector('.care')); await doHands(ex); await doSteps(ex); await S.to(0, 1500); await say(tr('अब साथ में करें।', 'Now do it with me.')); await ready(4); }
+  else { await together(say(ex.name + dot()), S.to(0, 500)); if (ex.care) await say(tr(`ध्यान दें। ${ex.care}`, `Take care. ${ex.care}`), app.querySelector('.care')); say(tr('अपनी जगह पर आ जाएँ। 15 सेकंड में शुरू करेंगे।', 'Get into position. We start in 15 seconds.')); await ready(15); }
   S.see = {};
   for (let set = 1; set <= P.sets; set++) {
-    const ofSet = P.sets > 1 ? `, सेट ${set}/${P.sets}` : '';
+    const ofSet = P.sets > 1 ? `, ${tr('सेट', 'set')} ${set}/${P.sets}` : '';
     for (let side = 0; side < P.sides; side++) {
       S.now.turn = P.flips ? side : 0;
-      if (side) { tally(); say(`अब ${P.other} से करें।`); await ready(6); }
+      if (side) { tally(); say({ arm: tr('अब दूसरे हाथ से करें।', 'Now the other arm.'), leg: tr('अब दूसरे पैर से करें।', 'Now the other leg.'), side: tr('अब दूसरी तरफ़ से करें।', 'Now the other side.') }[P.side]); await ready(6); }
       if (P.minutes) {
-        say(ex.begin || 'शुरू करें, आराम से साँस लेते रहें।');
-        let on = true; const whole = P.minutes * 60, all = S.wait(whole * 1000, left => { tally(left, 'सेकंड'); if (left === whole / 2) quick('आधा हो गया।'); if (left === 10) quick('दस सेकंड और।'); }).then(() => on = false);
+        say(ex.begin || tr('शुरू करें, आराम से साँस लेते रहें।', 'Start, and keep breathing easily.'));
+        let on = true; const whole = P.minutes * 60, all = S.wait(whole * 1000, left => { tally(left, tr('सेकंड', 'seconds')); if (left === whole / 2) quick(tr('आधा हो गया।', 'Halfway there.')); if (left === 10) quick(tr('दस सेकंड और।', 'Ten more seconds.')); }).then(() => on = false);
         for (let u = 0; on; u = 1 - u) { S.now.turn = u; await S.to(1, UP); await S.wait(STAY); await S.to(0, DOWN); }
         await all;
       } else if (ex.timer) {
         for (let r = 1; r <= P.reps; r++) {
-          const secs = ex.hold / 1000; tally(secs, `सेकंड${P.reps > 1 ? `, ${r}/${P.reps}` : ofSet}`);
-          await move(1, 2000, wordsOf(ex, 0)[0] + '।');
-          say(r === 1 ? `${secs} सेकंड रुकें, साँस लेते रहें।` : 'रुकें।');
-          await S.wait(ex.hold, left => { tally(left, `सेकंड${P.reps > 1 ? `, ${r}/${P.reps}` : ofSet}`); if (secs >= 20 && left === secs / 2) quick('आधा हो गया।'); if (left && left < 4) quick(NUM[left]); });
-          await move(0, 2400, wordsOf(ex, 0)[1] + '।'); await S.wait(600);
+          const secs = ex.hold / 1000; tally(secs, `${tr('सेकंड', 'seconds')}${P.reps > 1 ? `, ${r}/${P.reps}` : ofSet}`);
+          await move(1, 2000, wordsOf(ex, 0)[0] + dot());
+          say(r === 1 ? tr(`${secs} सेकंड रुकें, साँस लेते रहें।`, `Hold for ${secs} seconds and keep breathing.`) : tr('रुकें।', 'Hold.'));
+          await S.wait(ex.hold, left => { tally(left, `${tr('सेकंड', 'seconds')}${P.reps > 1 ? `, ${r}/${P.reps}` : ofSet}`); if (secs >= 20 && left === secs / 2) quick(tr('आधा हो गया।', 'Halfway there.')); if (left && left < 4) quick(num(left)); });
+          await move(0, 2400, wordsOf(ex, 0)[1] + dot()); await S.wait(600);
         }
       } else for (let r = 1; r <= P.reps; r++) for (let half = 0; half < (P.alternate ? 2 : 1); half++) {
         if (P.alternate) S.now.turn = half; else if (P.flips) S.now.turn = (r - 1) % 2;
-        tally(r, `/ ${P.reps} बार${ofSet}`);
-        const [go, come] = wordsOf(ex, S.now.turn), [b0, b1] = [breathOf(ex, 0), breathOf(ex, 1)], n = half ? '' : NUM[r] + '। ';
-        await move(1, UP, ex.breathing ? go + '।' : r === 1 ? `${n}${go}, ${b0}।` : r === 2 && !ex.steady ? `${n}${b0}।` : n.trim());
+        tally(r, tr(`/ ${P.reps} बार${ofSet}`, `of ${P.reps}${ofSet}`));
+        const [go, come] = wordsOf(ex, S.now.turn), [b0, b1] = [breathOf(ex, 0), breathOf(ex, 1)], n = half ? '' : num(r) + dot() + ' ';
+        await move(1, UP, ex.breathing ? go + dot() : r === 1 ? `${n}${go}, ${b0}${dot()}` : r === 2 && !ex.steady ? `${n}${cap(b0)}${dot()}` : n.trim());
         await S.wait(STAY);
-        await move(0, DOWN, ex.breathing ? come + '।' : half || (P.alternate && r < P.reps - 1 && r > 2) ? '' : r === 1 ? (ex.steady ? `${come}।` : `${come}, ${b1}।`) : r === P.reps - 1 ? 'बस एक और।' : r === 2 && !ex.steady ? `${b1}।` : '');
+        await move(0, DOWN, ex.breathing ? come + dot() : half || (P.alternate && r < P.reps - 1 && r > 2) ? '' : r === 1 ? (ex.steady ? come + dot() : `${come}, ${b1}${dot()}`) : r === P.reps - 1 ? tr('बस एक और।', 'Just one more.') : r === 2 && !ex.steady ? cap(b1) + dot() : '');
         await S.wait(300);
       }
     }
     if (set < P.sets) {
-      buzz(); S.see = { arrow: false }; say(`सेट पूरा हुआ। ${REST} सेकंड आराम करें। नाक से गहरी साँस लें, मुँह से धीरे-धीरे छोड़ें।`);
-      await pauseFor(REST, left => { tally(left || 1, 'सेकंड आराम'); if (left === 4) quick('तैयार हो जाएँ।'); });
-      await S.wait(150); buzz(); S.see = {}; await say(`${['', 'दूसरा', 'तीसरा', 'चौथा'][set]} सेट।`);
+      buzz(); S.see = { arrow: false }; say(tr(`सेट पूरा हुआ। ${REST} सेकंड आराम करें। नाक से गहरी साँस लें, मुँह से धीरे-धीरे छोड़ें।`, `Set done. Rest for ${REST} seconds. Breathe in deeply through your nose and out slowly through your mouth.`));
+      await pauseFor(REST, left => { tally(left || 1, tr('सेकंड आराम', 'seconds of rest')); if (left === 4) quick(tr('तैयार हो जाएँ।', 'Get ready.')); });
+      await S.wait(150); buzz(); S.see = {}; await say(tr(`${['', 'दूसरा', 'तीसरा', 'चौथा'][set]} सेट।`, `${['', 'Second', 'Third', 'Fourth'][set]} set.`));
     }
   }
   tally(); buzz();
@@ -440,9 +514,11 @@ document.addEventListener('visibilitychange', () => {
 function route() {
   cancelAnimationFrame(raf); restStop(); hush(); stage = null; if (watcher) watcher.disconnect();
   const [a, b = '', c] = location.hash.slice(1).split('/'), part = PARTS.some(p => p[0] === a), has = (o, k) => Object.hasOwn(o, k), nth = m => Math.min(Math.max(1, Math.floor(+c) || 1), m.length);
-  if (a === 'yoga' && has(YOGA, b) && c) { const moves = YOGA[b].moves.map(m => ASANA[m]); flow({ base: `yoga/${b}`, title: YOGA[b].title, moves, back: `#yoga/${b}`, end: 'योग पूरा हुआ', kind: 'home', finish: 'योग पूरा हुआ। अब थोड़ी देर आराम से बैठें।' }, nth(moves)); }
+  if (who === null) welcome();
+  else if (a === 'name') askName();
+  else if (a === 'yoga' && has(YOGA, b) && c) { const moves = YOGA[b].moves.map(m => ASANA[m]); flow({ base: `yoga/${b}`, title: yogaTitle(b), moves, back: `#yoga/${b}`, end: tr('योग पूरा हुआ', 'Yoga done'), kind: 'home', finish: tr('योग पूरा हुआ। अब थोड़ी देर आराम से बैठें।', 'Yoga done. Now sit and relax for a while.') }, nth(moves)); }
   else if (a === 'yoga') has(YOGA, b) ? session(b) : yoga();
-  else if (part && has(FLOW, b)) { const moves = flowMoves(b, a), warm = b === 'warm'; flow({ base: `${a}/${b}`, title: FLOW[b].title, moves, back: `#${a}`, end: warm ? 'अब कसरत चुनें' : 'पूरा हुआ', kind: warm ? 'done' : 'home', finish: warm ? 'वार्म-अप पूरा हुआ। अब कसरत चुनें।' : 'स्ट्रेचिंग पूरी हुई।' }, nth(moves)); }
+  else if (part && has(FLOW, b)) { const moves = flowMoves(b, a), warm = b === 'warm'; flow({ base: `${a}/${b}`, title: flowName(b), moves, back: `#${a}`, end: warm ? tr('अब कसरत चुनें', 'Now choose an exercise') : tr('पूरा हुआ', 'Done'), kind: warm ? 'done' : 'home', finish: warm ? tr('वार्म-अप पूरा हुआ। अब कसरत चुनें।', 'Warm-up done. Now choose an exercise.') : tr('स्ट्रेचिंग पूरी हुई।', 'Stretching done.') }, nth(moves)); }
   else if (part && has(EX, b) && EX[b].part === a) exercise(a, b);
   else if (part) list(a); else if (a === 'gym') gym(); else choose();
   guided = false; applySize(); wakePictures(); stayAwake(!!stage);
@@ -461,6 +537,6 @@ addEventListener('click', e => {
   route(); scrollTo(0, 0);
 });
 addEventListener('popstate', route);
-route();
+setLang(store.get('lang') === 'en' ? 'en' : 'hi').then(route);
 
 if ('serviceWorker' in navigator && location.protocol === 'https:') addEventListener('load', () => navigator.serviceWorker.register('sw.js').catch(() => {}));

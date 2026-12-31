@@ -1,13 +1,14 @@
-# पापा की कसरत
+# कसरत (Kasrat)
 
-A Hindi exercise guide: pick a body part, pick a gym or home exercise, watch the looping animation, and hear the steps read aloud.
+An exercise and yoga guide in Hindi and English: pick a body part, pick a gym or home exercise, watch the looping animation, and hear the steps read aloud.
 Plain HTML, CSS and JavaScript with no build step. Works offline after the first visit.
 
 - `exercises.js`: every exercise, its Hindi text and its movement. Edit names, counts and steps here.
 - `routines.js`: warm-ups and stretches for each body part.
 - `yoga.js`: asanas and yoga sessions.
+- `english.js`: the English words for every move, loaded only in English. Button and voice text is in `app.js` as `tr('Hindi', 'English')`.
 - `figure.js`: draws the person, the gym machines and the direction arrows.
-- `app.js`: screens, read-aloud, rest timer and navigation.
+- `app.js`: screens, language, name (kept only on the phone), read-aloud, rest timer and navigation.
 - `sw.js`: offline copy. Change `VERSION` on every update so phones pick it up.
 
 Feedback goes to a one-question Google Form; its address is `FEEDBACK` in `app.js`.
