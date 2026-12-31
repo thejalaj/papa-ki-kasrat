@@ -5,6 +5,7 @@ Plain HTML, CSS and JavaScript with no build step. Works offline after the first
 
 - `exercises.js`: every exercise, its Hindi text and its movement. Edit names, counts and steps here.
 - `routines.js`: warm-ups and stretches for each body part.
+- `yoga.js`: asanas and yoga sessions.
 - `figure.js`: draws the person, the gym machines and the direction arrows.
 - `app.js`: screens, read-aloud, rest timer and navigation.
 - `sw.js`: offline copy. Change `VERSION` on every update so phones pick it up.
